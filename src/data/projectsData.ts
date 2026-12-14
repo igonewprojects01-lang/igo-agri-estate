@@ -1,118 +1,66 @@
 import type { Plot, Preset, Project } from '../types';
-import { DASHBOARD_SNAPSHOT, projectFromDashboard } from './cropProfiles';
+import { ESTATE_PLOTS } from './estatePlan';
+import { SHEET_PROJECTS } from './sheetProjects';
 
 /**
- * Seed data — used instantly on load and as the fallback whenever the
- * Google Sheet cannot be fetched or parsed.
- *
- * Crop & livestock projects come from the IGO ROI - 2026 sheet snapshot
- * (see cropProfiles.ts). Hydroponics and Biofloc are not in that sheet yet,
- * so they carry indicative placeholder figures and are labelled as such.
+ * Seed data — used instantly on load and as the fallback whenever a Google Sheet
+ * sync fails.
+ *  - Plots: the 7-plot IGO Agri Estate (quotation + layout drawing), see estatePlan.ts.
+ *  - Projects: the IGO R&D project list and its ROI documents, see sheetProjects.ts.
  */
 
 export const SQFT_PER_ACRE = 43_560;
 export const INFRA_RESERVE_PCT = 12;
 
-/** ₹40 L / acre → 0.5 acre (21,780 sq.ft.) = ₹20,00,000 */
-const PRICE_PER_ACRE = 40_00_000;
-
-export const SEED_PLOTS: Plot[] = [
-  { id: 'p025', label: '0.25 Acre', acres: 0.25, pricePerAcre: PRICE_PER_ACRE, appreciationPct: 10 },
-  { id: 'p05', label: '0.5 Acre', acres: 0.5, pricePerAcre: PRICE_PER_ACRE, appreciationPct: 10 },
-  { id: 'p1', label: '1 Acre', acres: 1, pricePerAcre: PRICE_PER_ACRE, appreciationPct: 10 },
-  { id: 'p2', label: '2 Acres', acres: 2, pricePerAcre: PRICE_PER_ACRE, appreciationPct: 10 },
-  { id: 'p5', label: '5 Acres', acres: 5, pricePerAcre: PRICE_PER_ACRE, appreciationPct: 10 },
-];
-
-const INDICATIVE_NOTE = 'Indicative placeholder — not in the IGO ROI sheet yet. Add a row to the sheet to replace these figures.';
-
-export const INDICATIVE_PROJECTS: Project[] = [
-  {
-    id: 'hydroponics',
-    name: 'Triple-Layer Hydroponics',
-    category: 'Hydroponics',
-    widthFt: 50,
-    depthFt: 40,
-    cost: 12_00_000,
-    year1Profit: 5_60_000,
-    growthPct: 5,
-    capexPct: 80,
-    opexRatioPct: 50,
-    roiSheetUrl: '',
-    driveDocsUrl: '',
-    model: 'hydroponics',
-    accent: '#5DBB63',
-    description: 'Three-tier NFT channel racks under an insect-proof net house for lettuce, exotic greens and herbs.',
-    sourceNote: INDICATIVE_NOTE,
-    fromSheet: false,
-  },
-  {
-    id: 'biofloc',
-    name: 'Biofloc / RAS Aquaculture',
-    category: 'Pisciculture',
-    widthFt: 50,
-    depthFt: 50,
-    cost: 9_50_000,
-    year1Profit: 5_20_000,
-    growthPct: 5,
-    capexPct: 75,
-    opexRatioPct: 52,
-    roiSheetUrl: '',
-    driveDocsUrl: '',
-    model: 'biofloc',
-    accent: '#2F7FC1',
-    description: 'Eight circular HDPE-lined tanks with aeration, backup power and filtration for Tilapia / Murrel culture.',
-    sourceNote: INDICATIVE_NOTE,
-    fromSheet: false,
-  },
-];
+export const SEED_PLOTS: Plot[] = ESTATE_PLOTS;
 
 function dedupe(projects: Project[]) {
   const seen = new Set<string>();
   return projects.filter((p) => (seen.has(p.id) ? false : (seen.add(p.id), true)));
 }
 
+/** Synced rows win; seed projects the sheet does not mention stay available. */
 export function buildCatalog(sheetProjects: Project[]): Project[] {
   const ids = new Set(sheetProjects.map((p) => p.id));
-  return dedupe([...sheetProjects, ...INDICATIVE_PROJECTS.filter((p) => !ids.has(p.id))]);
+  return dedupe([...sheetProjects, ...SHEET_PROJECTS.filter((p) => !ids.has(p.id))]);
 }
 
-export const SEED_PROJECTS: Project[] = buildCatalog(
-  DASHBOARD_SNAPSHOT.map(projectFromDashboard).filter((p): p is Project => p !== null),
-);
+export const SEED_PROJECTS: Project[] = SHEET_PROJECTS;
 
-/** Preset quantities are for a 0.5-acre plot; they scale ×1 per acre on bigger plots. */
+/**
+ * Presets name a crop mix; the plot is filled with it round-robin
+ * (one module of each in turn) until no more fit.
+ */
 export const PRESETS: Preset[] = [
   {
-    id: 'livestock',
-    name: 'Fast-Payback Livestock',
-    tagline: 'Goat farming + aquaculture + mushroom for the quickest break-even',
+    id: 'flowers',
+    name: 'Polyhouse Flowers',
+    tagline: 'Dutch rose, gerbera & chrysanthemum under protected cultivation',
     items: [
-      { projectId: 'goat', qty: 1 },
-      { projectId: 'biofloc', qty: 1 },
-      { projectId: 'mushroom', qty: 1 },
+      { projectId: 'dutch-rose', qty: 1 },
+      { projectId: 'gerbera', qty: 1 },
+      { projectId: 'chrysanthemum', qty: 1 },
     ],
   },
   {
-    id: 'protected',
-    name: 'High-Tech Protected Farming',
-    tagline: 'Polyhouse, hydroponics, mushroom & microgreens under climate control',
+    id: 'vegetables',
+    name: 'Pandal Vegetables',
+    tagline: 'Snake gourd, small onion & ridge gourd — year-round open cultivation',
     items: [
-      { projectId: 'chrysanthemum-polyhouse', qty: 1 },
-      { projectId: 'hydroponics', qty: 1 },
-      { projectId: 'mushroom', qty: 1 },
-      { projectId: 'microgreens', qty: 1 },
+      { projectId: 'snake-gourd', qty: 1 },
+      { projectId: 'small-onion', qty: 1 },
+      { projectId: 'ridge-gourd', qty: 1 },
     ],
   },
   {
-    id: 'eco',
-    name: 'Integrated Eco-Estate',
-    tagline: 'Livestock, orchard and indoor crops in one closed loop',
+    id: 'integrated',
+    name: 'Integrated Farm',
+    tagline: 'Zucchini polyhouse, dragon fruit, seabass tanks & mud crab',
     items: [
-      { projectId: 'goat', qty: 1 },
+      { projectId: 'yellow-zucchini', qty: 1 },
       { projectId: 'dragon-fruit', qty: 1 },
-      { projectId: 'mushroom', qty: 1 },
-      { projectId: 'microgreens', qty: 1 },
+      { projectId: 'seabass-tank', qty: 1 },
+      { projectId: 'mud-crab', qty: 1 },
     ],
   },
   { id: 'custom', name: 'Custom Build', tagline: 'Start from bare land', items: [] },
@@ -130,5 +78,5 @@ export const SHARE_MODELS = {
   igo70: { label: 'IGO Managed 70/30', short: '70/30', investorPct: 70, note: 'Full-service management incl. marketing & buy-back; 30% to IGO.' },
 } as const;
 
-export const DEFAULT_PLOT_ID = 'p05';
-export const DEFAULT_PRESET_ID = 'livestock';
+export const DEFAULT_PLOT_ID = 'plot3';
+export const DEFAULT_PRESET_ID = 'flowers';

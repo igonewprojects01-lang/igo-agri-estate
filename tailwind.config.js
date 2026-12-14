@@ -4,9 +4,10 @@ export default {
   theme: {
     extend: {
       colors: {
-        forest: { 950: '#03180F', 900: '#062C22', 800: '#0A3D2F', 700: '#11523F', 600: '#1A6B53' },
-        gold: { 300: '#EBD58A', 400: '#E0C35A', 500: '#D4AF37', 600: '#B8952A' },
-        ivory: '#F7F5EF',
+        // Agri Estate quotation palette: deep olive-forest panels with tan-gold accents
+        forest: { 950: '#161D14', 900: '#2A3526', 800: '#354331', 700: '#4F6B47', 600: '#5F7A5A' },
+        gold: { 300: '#E8D3A8', 400: '#D8B98A', 500: '#C9A46A', 600: '#A9834E' },
+        ivory: '#F6F2E8',
       },
       fontFamily: {
         sans: ['Inter', 'system-ui', 'Segoe UI', 'sans-serif'],
@@ -14,7 +15,7 @@ export default {
       },
       boxShadow: {
         glass: '0 8px 32px rgba(6,44,34,0.12), inset 0 1px 0 rgba(255,255,255,0.6)',
-        gold: '0 0 0 2px #D4AF37, 0 8px 28px rgba(212,175,55,0.25)',
+        gold: '0 0 0 2px #C9A46A, 0 8px 28px rgba(201,164,106,0.28)',
       },
     },
   },

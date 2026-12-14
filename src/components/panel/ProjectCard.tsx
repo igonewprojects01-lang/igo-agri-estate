@@ -64,16 +64,18 @@ export const ProjectCard = memo(function ProjectCard({ project }: { project: Pro
           </div>
           <h3 className="mt-1 truncate text-[15px] font-semibold">{project.name}</h3>
           <div className="num text-[11px] text-forest-900/55">
-            {formatNum(area)} sq.ft. · {formatNum(project.widthFt)} × {formatNum(project.depthFt)} ft
+            {project.areaModule
+              ? `${formatNum(area / 435.6)} cents · ${formatNum(area)} sq.ft. module (shaped to the plot)`
+              : `${formatNum(area)} sq.ft. unit · ${formatNum(project.widthFt)} × ${formatNum(project.depthFt)} ft`}
           </div>
         </div>
       </div>
 
       <div className="mt-3 grid grid-cols-4 gap-2 rounded-xl bg-forest-900/[0.035] px-3 py-2">
         <Stat label="Project Cost" value={formatINR(project.cost)} />
-        <Stat label="Yr-1 Profit" value={formatINR(m.investor[0])} strong />
+        <Stat label="Profit / yr" value={formatINR(m.avgInvestor)} strong />
         <Stat label="Payback" value={formatMonths(m.paybackMonths)} />
-        <Stat label="ROI (Yr-1)" value={formatPct(m.roiPct)} strong />
+        <Stat label="ROI / yr" value={formatPct(m.roiPct)} strong />
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-2">

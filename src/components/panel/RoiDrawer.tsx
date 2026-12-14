@@ -26,8 +26,8 @@ export function RoiDrawer() {
 
   const links = p
     ? [
-        { label: 'ROI Sheet', url: p.roiSheetUrl, icon: IconSheet },
-        { label: 'Drive Docs', url: p.driveDocsUrl, icon: IconFolder },
+        { label: 'ROI Document', url: p.roiSheetUrl, icon: IconSheet },
+        { label: 'Project List Sheet', url: p.driveDocsUrl, icon: IconFolder },
       ]
     : [];
 
@@ -52,7 +52,7 @@ export function RoiDrawer() {
                   <div className="eyebrow text-gold-400">{p.category} · ROI Sheet</div>
                   <h2 className="font-display text-2xl font-bold">{p.name}</h2>
                   <div className="num mt-1 text-xs text-ivory/60">
-                    {formatNum(p.widthFt * p.depthFt)} sq.ft. · {SCENARIOS[scenario].label} · {SHARE_MODELS[share].label}
+                    {formatNum(p.widthFt * p.depthFt)} sq.ft.{p.areaModule ? ` (${formatNum((p.widthFt * p.depthFt) / 435.6)}-cent module)` : ''} · {SCENARIOS[scenario].label} · {SHARE_MODELS[share].label}
                   </div>
                 </div>
                 <button onClick={() => close(null)} className="rounded-lg p-1.5 hover:bg-white/10" aria-label="Close">
@@ -62,9 +62,9 @@ export function RoiDrawer() {
               <div className="mt-4 grid grid-cols-4 gap-2 text-center">
                 {[
                   ['Project Cost', formatINR(p.cost)],
-                  ['Yr-1 Profit', formatINR(data.m.investor[0])],
+                  ['Profit / yr', formatINR(data.m.avgInvestor)],
                   ['Payback', formatMonths(data.m.paybackMonths)],
-                  ['ROI Yr-1', formatPct(data.m.roiPct)],
+                  ['ROI / yr', formatPct(data.m.roiPct)],
                 ].map(([k, v]) => (
                   <div key={k} className="rounded-xl bg-white/[0.07] px-2 py-2">
                     <div className="text-[9px] uppercase tracking-wider text-ivory/50">{k}</div>

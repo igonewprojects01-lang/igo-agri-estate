@@ -1,17 +1,19 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { Component, lazy, Suspense, type ReactNode } from 'react';
-import { useLayout } from '../../store/selectors';
+import { useLayout, usePlot } from '../../store/selectors';
 import { useEstateStore } from '../../store/useEstateStore';
 import type { ViewMode } from '../../types';
 import { formatNum, formatPct } from '../../utils/format';
 import { AnimatedNumber } from '../AnimatedNumber';
 import { IconCube, IconGrid, IconHeat } from '../icons';
+import { MasterPlan } from './MasterPlan';
 import { HEAT_GRADIENT, Plan2D } from './Plan2D';
 
 const Scene3D = lazy(() => import('./Scene3D'));
 
 const VIEWS: { key: ViewMode; label: string; icon: typeof IconCube }[] = [
-  { key: '3d', label: '3D Realistic Model', icon: IconCube },
+  { key: 'plan', label: 'Estate Master Plan', icon: IconGrid },
+  { key: '3d', label: '3D Plot Model', icon: IconCube },
   { key: '2d', label: '2D Blueprint Grid', icon: IconGrid },
   { key: 'heat', label: 'Area Utilization Heatmap', icon: IconHeat },
 ];
@@ -52,13 +54,16 @@ export function EstateCanvas() {
   const view = useEstateStore((s) => s.view);
   const setView = useEstateStore((s) => s.setView);
   const layout = useLayout();
+  const plot = usePlot();
   const util = layout.utilizationPct;
 
   return (
     <div className="absolute inset-0 overflow-hidden bg-forest-950">
       <AnimatePresence initial={false}>
         <motion.div key={view} className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.25 }}>
-          {view === '3d' ? (
+          {view === 'plan' ? (
+            <MasterPlan />
+          ) : view === '3d' ? (
             <WebGLBoundary fallback={<Plan2D mode="blueprint" />}>
               <Suspense fallback={<Loading />}>
                 <Scene3D />
@@ -82,13 +87,18 @@ export function EstateCanvas() {
             </button>
           ))}
         </div>
-        <div className="glass-dark pointer-events-auto hidden rounded-2xl px-3 py-2 text-right text-[11px] leading-tight md:block">
-          <div className="eyebrow text-gold-400">Estate boundary</div>
-          <div className="num text-ivory/85">
-            {formatNum(layout.site.widthFt)} × {formatNum(layout.site.depthFt)} ft
+        {view !== 'plan' && (
+          <div className="glass-dark pointer-events-auto hidden rounded-2xl px-3 py-2 text-right text-[11px] leading-tight md:block">
+            <div className="eyebrow text-gold-400">
+              {plot.label}
+              {plot.cents ? ` · ${plot.cents} cents` : ''}
+            </div>
+            <div className="num text-ivory/85">
+              {formatNum(layout.site.widthFt)} × {formatNum(layout.site.depthFt)} ft (equiv.)
+            </div>
+            <div className="num text-ivory/50">12% farm road & utility · {formatNum(layout.site.infraSqft)} sq.ft.</div>
           </div>
-          <div className="num text-ivory/50">12% reserved · {formatNum(layout.site.infraSqft)} sq.ft.</div>
-        </div>
+        )}
       </div>
 
       {view === 'heat' && (

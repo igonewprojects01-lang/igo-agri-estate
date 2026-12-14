@@ -27,7 +27,8 @@ export function formatSqft(value: number): string {
   return `${num.format(Math.round(value))} sq.ft.`;
 }
 
-export function formatNum(value: number): string {
+export function formatNum(value: number, digits = 0): string {
+  if (digits > 0) return new Intl.NumberFormat('en-IN', { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value);
   return num.format(Math.round(value));
 }
 

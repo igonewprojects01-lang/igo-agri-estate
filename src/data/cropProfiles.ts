@@ -16,9 +16,10 @@ export const SHEET_ID = '1ewOVK1jPaATRPupJ70RtfAVVX29HOX_lGr_iDE1W2Mg';
 export const SHEET_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/edit`;
 export const sheetTabUrl = (gid?: number) => (gid ? `${SHEET_URL}#gid=${gid}` : SHEET_URL);
 
-export const MODULE_FRACTION = 1 / 8;
-const MODULE_W = 90;
-const MODULE_D = 60.5; // 90 × 60.5 = 5,445 sq.ft. = ⅛ acre
+/** 5-cent module (2,178 sq.ft.), same as the project-list catalogue */
+export const MODULE_FRACTION = 5 / 100;
+const MODULE_W = 66;
+const MODULE_D = 33;
 
 export interface CropProfile {
   match: RegExp;
@@ -90,7 +91,7 @@ export function projectFromDashboard(row: DashboardRow): Project | null {
   const inr = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`;
   const basisText =
     profile.basis === 'acre'
-      ? `Sheet: ${inr(row.capCost)} capital cost and ${inr(row.roi)} return per acre over ${row.period.toLowerCase()}. Shown per ⅛-acre module (5,445 sq.ft.).`
+      ? `Sheet: ${inr(row.capCost)} capital cost and ${inr(row.roi)} return per acre over ${row.period.toLowerCase()}. Shown per 5-cent module (2,178 sq.ft.).`
       : `Sheet: ${inr(row.capCost)} capital cost and ${inr(row.roi)} return over ${row.period.toLowerCase()} for one complete unit.`;
 
   return {
@@ -112,6 +113,7 @@ export function projectFromDashboard(row: DashboardRow): Project | null {
     description: profile.description,
     sourceNote: `${basisText} Yearly profit = return ÷ period, held flat for Years 1–5.`,
     fromSheet: true,
+    areaModule: profile.basis === 'acre',
   };
 }
 

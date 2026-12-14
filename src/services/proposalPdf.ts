@@ -1,5 +1,6 @@
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import { plotCommercials } from '../data/estatePlan';
 import { SCENARIOS, SHARE_MODELS } from '../data/projectsData';
 import { projectMetrics, type EstateFinance } from '../engine/finance';
 import type { LayoutResult, Plot, Project, Scenario, Selections, ShareModel } from '../types';
@@ -47,6 +48,7 @@ function snapshotEstate(): string | null {
 
 export async function generateProposalPdf(input: ProposalInput) {
   const { plot, layout, finance: f, projects, selections, scenario, share } = input;
+  const pc = plotCommercials(plot);
   const doc = new jsPDF({ unit: 'pt', format: 'a4' });
   const W = doc.internal.pageSize.getWidth();
   const H = doc.internal.pageSize.getHeight();
@@ -115,8 +117,10 @@ export async function generateProposalPdf(input: ProposalInput) {
     startY: y,
     head: [['Estate & Investment Summary', '']],
     body: [
-      ['Land parcel', `${plot.label}  |  ${formatNum(layout.site.totalSqft)} sq.ft.  |  ${formatNum(layout.site.widthFt)} x ${formatNum(layout.site.depthFt)} ft (${formatNum(layout.site.widthFt * FT_TO_M)} x ${formatNum(layout.site.depthFt * FT_TO_M)} m)`],
-      ['Land cost', `${formatRs(f.landCost)}  (${formatRs(plot.pricePerAcre)} per acre)`],
+      ['Land parcel', `IGO Agri Estate ${plot.label}${plot.cents ? `  |  ${plot.cents} cents` : ''}  |  ${formatNum(layout.site.totalSqft, 2)} sq.ft.  |  planned as ${formatNum(layout.site.widthFt)} x ${formatNum(layout.site.depthFt)} ft (${formatNum(layout.site.widthFt * FT_TO_M)} x ${formatNum(layout.site.depthFt * FT_TO_M)} m)`],
+      plot.ratePerSqft
+        ? ['Land cost', `${formatRs(pc.base)} (Rs. ${plot.ratePerSqft}/sq.ft.)  +  GST ${plot.gstPct}% ${formatRs(pc.gst)}  =  ${formatRs(pc.total)}`]
+        : ['Land cost', `${formatRs(f.landCost)}  (${formatRs(plot.pricePerAcre)} per acre)`],
       ['Selected projects cost', formatRs(f.projectsCost)],
       ['Total investment', formatRs(f.totalInvestment)],
       ['Profit-sharing model', `${SHARE_MODELS[share].label}  (investor ${SHARE_MODELS[share].investorPct}%)`],
@@ -135,12 +139,12 @@ export async function generateProposalPdf(input: ProposalInput) {
     .map(([id, qty]) => {
       const p = map.get(id)!;
       const m = projectMetrics(p, scenario, share);
-      return [p.name + (p.fromSheet ? '' : ' *'), String(qty), formatNum(p.widthFt * p.depthFt * qty), formatRs(p.cost * qty), formatRs(m.investor[0] * qty), formatMonths(m.paybackMonths), formatPct(m.roiPct)];
+      return [p.name + (p.fromSheet ? '' : ' *'), String(qty), formatNum(p.widthFt * p.depthFt * qty), formatRs(p.cost * qty), formatRs(m.avgInvestor * qty), formatMonths(m.paybackMonths), formatPct(m.roiPct)];
     });
   autoTable(doc, {
     ...tableStyle,
     startY: (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 16,
-    head: [['Project', 'Units', 'Area (sq.ft.)', 'Project Cost', 'Yr-1 Investor Profit', 'Payback', 'ROI Yr-1']],
+    head: [['Project', 'Units', 'Area (sq.ft.)', 'Project Cost', 'Avg Investor Profit / yr', 'Payback', 'ROI / yr']],
     body: rows.length ? rows : [['No projects selected', '', '', '', '', '', '']],
     columnStyles: { 1: { halign: 'center' }, 2: { halign: 'right' }, 3: { halign: 'right' }, 4: { halign: 'right' }, 5: { halign: 'center' }, 6: { halign: 'right' } },
   });
@@ -183,9 +187,9 @@ export async function generateProposalPdf(input: ProposalInput) {
   doc.setTextColor(95, 105, 100);
   const notes = [
     'Notes',
-    '- Crop and livestock figures come from the IGO ROI - 2026 sheet. Per-acre crops are offered in 1/8-acre modules (5,445 sq.ft.) with cost and return scaled to match.',
-    '- Yearly profit = sheet return / period, held flat for Years 1-5. Items marked * are indicative and not yet in the ROI sheet.',
-    `- 12% of the plot is reserved for estate infrastructure (entry arch, internal road, borewell/tank, solar & utility). Land appreciation assumed at ${plot.appreciationPct}% per year.`,
+    '- Project figures come from the ROI documents linked in the IGO R&D project list sheet. Per-acre crops are offered in 5-cent modules (2,178 sq.ft.) with capital and profit scaled to match; aquaculture and livestock units use their documented size.',
+    '- Year 1-5 profits follow each ROI document (establishment years of perennial crops can be nil or negative). ROI / yr = average Year 1-5 investor profit / project cost.',
+    `- Land: Rs. 210 per sq.ft. + 18% GST (Rs. 247.80 per sq.ft.) as per the Agri Estate quotation; 1 cent = 435.60 sq.ft. 12% of the plot is kept for farm road, borewell line & utility. Land appreciation assumed at ${plot.appreciationPct}% per year.`,
     '- Projections are estimates for discussion and are not guaranteed returns. Actual results depend on site, climate, market prices and operations.',
   ];
   notes.forEach((n, i) => {

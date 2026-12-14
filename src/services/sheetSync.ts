@@ -1,6 +1,6 @@
 import Papa from 'papaparse';
 import { SHEET_ID, projectFromDashboard } from '../data/cropProfiles';
-import { SEED_PLOTS, SEED_PROJECTS, buildCatalog } from '../data/projectsData';
+import { SEED_PLOTS, SEED_PROJECTS } from '../data/projectsData';
 import type { ModelKey, Plot, Project } from '../types';
 
 /**
@@ -210,7 +210,12 @@ export async function syncFromSheet(urls: SheetUrls = getSheetUrls()): Promise<S
       const { projects: parsed, skipped } = dashboardRows(rows);
       if (skipped.length) warnings.push(`skipped ${skipped.join(', ')} (no area profile or zero ROI)`);
       if (!parsed.length) throw new Error('No usable rows in the ROI dashboard');
-      projects = buildCatalog(parsed);
+      // The ROI documents behind the project list are more detailed than the
+      // dashboard summary, so they win; the dashboard only adds crops they lack.
+      const seedIds = new Set(SEED_PROJECTS.map((p) => p.id));
+      const extra = parsed.filter((p) => !seedIds.has(p.id) && !SEED_PROJECTS.some((s) => s.name.toLowerCase().startsWith(p.name.split(' ')[0].toLowerCase())));
+      projects = [...SEED_PROJECTS, ...extra];
+      warnings.push(`ROI documents kept for ${parsed.length - extra.length} crops; ${extra.length} added from the dashboard`);
     } else {
       const parsed = rows.map((r) => rowToProject(r, seedById.get((r.id || '').toLowerCase()))).filter((p): p is Project => p !== null);
       if (rows.length - parsed.length > 0) warnings.push(`${rows.length - parsed.length} project row(s) skipped (missing required columns)`);

@@ -8,6 +8,18 @@ export interface Plot {
   pricePerAcre: number;
   /** Expected yearly land appreciation, percent (e.g. 10 = 10%) */
   appreciationPct: number;
+  /** Agri Estate master-plan plot details (from the quotation & layout drawing) */
+  number?: number;
+  cents?: number;
+  sqft?: number;
+  /** Equivalent rectangle used for planning, ft (widthFt = road frontage) */
+  widthFt?: number;
+  depthFt?: number;
+  ratePerSqft?: number;
+  gstPct?: number;
+  color?: string;
+  /** Polygon on the master-plan drawing, drawing units */
+  polygon?: [number, number][];
 }
 
 export interface Project {
@@ -40,6 +52,10 @@ export interface Project {
   sourceNote: string;
   /** true = taken from the IGO ROI sheet, false = indicative placeholder */
   fromSheet: boolean;
+  /** Per-acre crop sold as a fixed-area module whose shape adapts to the plot */
+  areaModule?: boolean;
+  /** Figures as written in the ROI document (per acre / per unit), for the drawer */
+  basis?: { label: string; capital: number; yearProfits: number[] };
 }
 
 export interface PresetItem {
@@ -56,7 +72,7 @@ export interface Preset {
 
 export type Scenario = 'conservative' | 'base' | 'optimistic';
 export type ShareModel = 'self' | 'igo80' | 'igo70';
-export type ViewMode = '3d' | '2d' | 'heat';
+export type ViewMode = 'plan' | '3d' | '2d' | 'heat';
 
 /** projectId -> quantity, insertion order = placement priority */
 export type Selections = Record<string, number>;

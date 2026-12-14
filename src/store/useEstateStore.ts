@@ -17,6 +17,8 @@ interface EstateState {
   plotId: string;
   presetId: string;
   selections: Selections;
+  /** Saved plan of every plot (the active plot's live plan is `selections`) */
+  plans: Plans;
   view: ViewMode;
   scenario: Scenario;
   share: ShareModel;
@@ -44,12 +46,49 @@ interface EstateState {
 
 const getPlot = (plots: Plot[], id: string) => plots.find((p) => p.id === id) ?? plots[0];
 
+/** Fills the plot with the preset's mix, one unit of each project in turn, until nothing more fits. */
 function presetSelections(plot: Plot, projects: Project[], presetId: string) {
   const preset = PRESETS.find((p) => p.id === presetId);
-  if (!preset) return { selections: {}, skipped: [] as { projectId: string; count: number }[] };
-  const scale = Math.max(1, Math.floor(plot.acres));
-  return fitSelections(plot, projects, preset.items.map((i) => [i.projectId, i.qty * scale]));
+  const skipped: { projectId: string; count: number }[] = [];
+  if (!preset) return { selections: {} as Selections, skipped };
+  const known = new Set(projects.map((p) => p.id));
+  let queue = preset.items.filter((i) => known.has(i.projectId)).map((i) => i.projectId);
+  const selections: Selections = {};
+  for (let guard = 0; queue.length && guard < 60; guard++) {
+    const next: string[] = [];
+    for (const id of queue) {
+      const trial = { ...selections, [id]: (selections[id] ?? 0) + 1 };
+      if (fits(plot, projects, trial)) {
+        selections[id] = trial[id];
+        next.push(id);
+      } else if (!selections[id]) skipped.push({ projectId: id, count: 1 });
+    }
+    queue = next;
+  }
+  return { selections, skipped };
 }
+
+type Plans = Record<string, { presetId: string; selections: Selections }>;
+
+function initialPlans(plots: Plot[], projects: Project[]): Plans {
+  const plans: Plans = {};
+  for (const p of plots) {
+    const presetId = PLOT_DEFAULT_PRESET[p.id] ?? DEFAULT_PRESET_ID;
+    plans[p.id] = { presetId, selections: presetSelections(p, projects, presetId).selections };
+  }
+  return plans;
+}
+
+/** Starting mix per plot so the master plan opens fully planned. */
+const PLOT_DEFAULT_PRESET: Record<string, string> = {
+  plot1: 'integrated',
+  plot2: 'flowers',
+  plot3: 'flowers',
+  plot4: 'vegetables',
+  plot5: 'vegetables',
+  plot6: 'vegetables',
+  plot7: 'integrated',
+};
 
 function skippedMessage(projects: Project[], skipped: { projectId: string; count: number }[]) {
   const names = skipped.map((s) => `${s.count}× ${projects.find((p) => p.id === s.projectId)?.name ?? s.projectId}`);
@@ -57,7 +96,8 @@ function skippedMessage(projects: Project[], skipped: { projectId: string; count
 }
 
 const initialPlot = getPlot(SEED_PLOTS, DEFAULT_PLOT_ID);
-const initial = presetSelections(initialPlot, SEED_PROJECTS, DEFAULT_PRESET_ID);
+const initialPlanMap = initialPlans(SEED_PLOTS, SEED_PROJECTS);
+const initial = initialPlanMap[initialPlot.id];
 
 let toastSeq = 0;
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
@@ -67,9 +107,10 @@ export const useEstateStore = create<EstateState>()((set, get) => ({
   projects: SEED_PROJECTS,
   sync: { kind: 'seed' },
   plotId: initialPlot.id,
-  presetId: DEFAULT_PRESET_ID,
+  presetId: initial.presetId,
   selections: initial.selections,
-  view: '3d',
+  plans: initialPlanMap,
+  view: 'plan',
   scenario: 'base',
   share: 'self',
   selectedKey: null,
@@ -79,15 +120,13 @@ export const useEstateStore = create<EstateState>()((set, get) => ({
   toast: null,
 
   setPlot: (id) => {
-    const { plots, projects, selections, presetId } = get();
+    const { plots, projects, selections, presetId, plotId, plans } = get();
     const plot = getPlot(plots, id);
-    // Presets rescale with plot size; custom builds keep their units and are trimmed if needed.
-    const res =
-      presetId !== 'custom'
-        ? presetSelections(plot, projects, presetId)
-        : fitSelections(plot, projects, Object.entries(selections));
-    set({ plotId: plot.id, selections: res.selections, selectedKey: null });
-    if (res.skipped.length) get().showToast(skippedMessage(projects, res.skipped), 'warn');
+    // Each plot keeps its own plan; switching plots saves the current one.
+    const saved = { ...plans, [plotId]: { presetId, selections } };
+    const target = saved[plot.id] ?? { presetId: DEFAULT_PRESET_ID, selections: presetSelections(plot, projects, DEFAULT_PRESET_ID).selections };
+    const res = fitSelections(plot, projects, Object.entries(target.selections));
+    set({ plotId: plot.id, presetId: target.presetId, selections: res.selections, plans: saved, selectedKey: null, highlightProjectId: null });
   },
 
   loadPreset: (id) => {

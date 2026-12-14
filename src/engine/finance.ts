@@ -23,7 +23,11 @@ export function paybackMonths(yearly: number[], target: number): number | null {
   for (let m = 0; m < 180; m++) {
     const y = Math.min(Math.floor(m / 12), yearly.length - 1);
     const monthly = yearly[y] / 12;
-    if (monthly <= 0) continue;
+    if (monthly <= 0) {
+      // Establishment-year losses push break-even out.
+      cum += monthly;
+      continue;
+    }
     if (cum + monthly >= target) return m + (target - cum) / monthly;
     cum += monthly;
   }
@@ -34,6 +38,7 @@ export interface ProjectMetrics {
   gross: number[];
   investor: number[];
   igo: number[];
+  avgInvestor: number;
   paybackMonths: number | null;
   roiPct: number;
 }
@@ -44,12 +49,15 @@ export function projectMetrics(p: Project, scenario: Scenario, share: ShareModel
   const gross = baseYearProfits(p).map((v) => v * f);
   const investor = gross.map((v) => v * s);
   const igo = gross.map((v, i) => v - investor[i]);
+  const avg = investor.reduce((a, b) => a + b, 0) / investor.length;
   return {
     gross,
     investor,
     igo,
+    avgInvestor: avg,
     paybackMonths: paybackMonths(investor, p.cost),
-    roiPct: (investor[0] / p.cost) * 100,
+    // Average annual return over Years 1–5 (perennials earn nothing in Year 1).
+    roiPct: (avg / p.cost) * 100,
   };
 }
 
@@ -68,7 +76,7 @@ export function projectPnl(p: Project, scenario: Scenario, share: ShareModel): P
   const opexRatio = Math.min(0.9, Math.max(0, p.opexRatioPct / 100));
   let cum = 0;
   return m.gross.map((net, i) => {
-    const revenue = net / (1 - opexRatio);
+    const revenue = net > 0 ? net / (1 - opexRatio) : 0;
     cum += m.investor[i];
     return { year: i + 1, revenue, opex: revenue - net, netProfit: net, igoShare: m.igo[i], investorProfit: m.investor[i], cumulative: cum };
   });

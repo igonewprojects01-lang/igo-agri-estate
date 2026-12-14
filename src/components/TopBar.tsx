@@ -88,25 +88,34 @@ export function TopBar() {
 
       <div className="relative flex flex-wrap items-end gap-x-6 gap-y-2 px-5 pb-3">
         <div>
-          <div className="eyebrow mb-1 text-gold-400/90">Plot Size</div>
+          <div className="eyebrow mb-1 text-gold-400/90">Agri Estate Plot</div>
           <div className="seg bg-white/5 ring-1 ring-white/10">
             {plots.map((p) => {
               const active = p.id === plotId;
               return (
-                <button key={p.id} onClick={() => setPlot(p.id)} className={`seg-btn ${active ? 'text-forest-950' : 'text-ivory/75 hover:text-ivory'}`} data-testid={`plot-${p.id}`}>
+                <button key={p.id} onClick={() => setPlot(p.id)} title={p.cents ? `${p.label} · ${p.cents} cents` : p.label} className={`seg-btn ${active ? 'text-forest-950' : 'text-ivory/75 hover:text-ivory'}`} data-testid={`plot-${p.id}`}>
                   {active && <motion.span layoutId="plot-pill" className="absolute inset-0 rounded-lg bg-gold-500" transition={{ type: 'spring', stiffness: 500, damping: 38 }} />}
-                  <span className="relative">{p.label}</span>
+                  <span className="relative flex items-center gap-1.5">
+                    {p.color && <span className="h-2 w-2 rounded-sm ring-1 ring-white/40" style={{ background: p.color }} />}
+                    {p.number ? `P${p.number}` : p.label}
+                    {p.cents && <span className={`num text-[10px] ${active ? 'text-forest-950/70' : 'text-ivory/45'}`}>{p.cents}¢</span>}
+                  </span>
                 </button>
               );
             })}
           </div>
         </div>
         <div className="pb-1.5 text-xs text-ivory/70">
-          <span className="num font-semibold text-ivory">{formatNum(plot.acres * 43560)}</span> sq.ft.
+          {plot.cents && (
+            <>
+              <span className="num font-semibold text-ivory">{plot.cents} cents</span>
+              <span className="mx-2 text-ivory/30">|</span>
+            </>
+          )}
+          <span className="num font-semibold text-ivory">{formatNum(layout.site.totalSqft)}</span> sq.ft.
           <span className="mx-2 text-ivory/30">|</span>
-          <span className="num">
-            {formatNum(layout.site.widthFt)} × {formatNum(layout.site.depthFt)} ft
-          </span>
+          <span className="num">₹{formatNum(finance.landCost)}</span>
+          {plot.ratePerSqft && <span className="text-ivory/45"> incl. {plot.gstPct}% GST</span>}
         </div>
 
         <div className="min-w-0 flex-1">

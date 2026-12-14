@@ -45,7 +45,7 @@ export function Plan2D({ mode }: { mode: 'blueprint' | 'heat' }) {
   // ₹ per sq.ft. per year (investor share, scenario-adjusted)
   const density = useMemo(() => {
     const m = new Map<string, number>();
-    for (const p of projects) m.set(p.id, projectMetrics(p, scenario, share).investor[0] / (p.widthFt * p.depthFt));
+    for (const p of projects) m.set(p.id, projectMetrics(p, scenario, share).avgInvestor / (p.widthFt * p.depthFt));
     return m;
   }, [projects, scenario, share]);
   const maxDensity = useMemo(() => Math.max(1, ...density.values()), [density]);
