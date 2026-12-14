@@ -51,7 +51,7 @@ export async function generateProposalPdf(input: ProposalInput) {
   const W = doc.internal.pageSize.getWidth();
   const H = doc.internal.pageSize.getHeight();
   const M = 40;
-  const logo = await loadImage('/igo-logo.jpeg');
+  const logo = await loadImage(`${import.meta.env.BASE_URL}igo-logo.jpeg`);
   const shot = snapshotEstate();
   const date = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'long', year: 'numeric' });
 
