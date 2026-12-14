@@ -60,7 +60,7 @@ export function TopBar() {
       <div className="relative flex items-center gap-4 px-5 pb-2 pt-3">
         <div className="flex items-center gap-3">
           <div className="h-11 w-[112px] overflow-hidden rounded-xl bg-white shadow-[0_4px_14px_rgba(212,175,55,0.35)] ring-2 ring-gold-500/70">
-            <img src="/igo-logo.jpeg" alt="IGO Group logo" className="h-full w-full object-cover" style={{ objectPosition: '50% 52%' }} />
+            <img src={`${import.meta.env.BASE_URL}igo-logo.jpeg`} alt="IGO Group logo" className="h-full w-full object-cover" style={{ objectPosition: '50% 52%' }} />
           </div>
           <div className="leading-tight">
             <div className="font-display text-lg font-bold tracking-wide">
