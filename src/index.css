@@ -1,0 +1,47 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    @apply bg-ivory text-forest-900 antialiased font-sans;
+    font-feature-settings: 'cv11', 'ss01';
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(6, 44, 34, 0.25) transparent;
+  }
+}
+
+@layer components {
+  .glass {
+    @apply bg-white/70 backdrop-blur-xl border border-white/80 shadow-glass;
+  }
+  .glass-dark {
+    @apply bg-forest-900/75 backdrop-blur-xl border border-white/10 text-ivory;
+  }
+  .num {
+    font-variant-numeric: tabular-nums lining-nums;
+    font-feature-settings: 'tnum', 'lnum';
+  }
+  .eyebrow {
+    @apply text-[10px] font-semibold uppercase tracking-[0.16em];
+  }
+  .seg {
+    @apply inline-flex rounded-xl p-1 gap-1;
+  }
+  .seg-btn {
+    @apply relative rounded-lg px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap;
+  }
+  .btn-gold {
+    @apply inline-flex items-center gap-2 rounded-xl bg-gradient-to-b from-gold-400 to-gold-600 px-4 py-2 text-sm font-semibold text-forest-950 shadow-[0_6px_20px_rgba(212,175,55,0.35)] transition hover:brightness-105 active:scale-[0.98] disabled:opacity-50;
+  }
+  .btn-ghost {
+    @apply inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/5 px-3.5 py-2 text-sm font-medium text-ivory transition hover:bg-white/10 active:scale-[0.98] disabled:opacity-50;
+  }
+}

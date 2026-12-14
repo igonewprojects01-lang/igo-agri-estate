@@ -1,0 +1,138 @@
+import { motion } from 'framer-motion';
+import { useState } from 'react';
+import { PRESETS } from '../data/projectsData';
+import { useFinance, useLayout, usePlot } from '../store/selectors';
+import { useEstateStore } from '../store/useEstateStore';
+import { formatNum } from '../utils/format';
+import { IconDownload, IconSettings, IconSync } from './icons';
+
+function SyncChip() {
+  const sync = useEstateStore((s) => s.sync);
+  const map = {
+    seed: { dot: 'bg-slate-300', text: 'Seed data' },
+    loading: { dot: 'bg-gold-400 animate-pulse', text: 'Syncing…' },
+    synced: { dot: 'bg-emerald-400', text: sync.kind === 'synced' ? `Synced ${new Date(sync.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : '' },
+    error: { dot: 'bg-red-400', text: 'Sync error · seed data' },
+  }[sync.kind];
+  return (
+    <span
+      data-testid="sync-chip"
+      title={sync.kind === 'error' ? sync.message : undefined}
+      className="hidden items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-[11px] text-ivory/80 xl:inline-flex"
+    >
+      <span className={`h-1.5 w-1.5 rounded-full ${map.dot}`} />
+      {map.text}
+    </span>
+  );
+}
+
+export function TopBar() {
+  const plots = useEstateStore((s) => s.plots);
+  const plotId = useEstateStore((s) => s.plotId);
+  const setPlot = useEstateStore((s) => s.setPlot);
+  const presetId = useEstateStore((s) => s.presetId);
+  const loadPreset = useEstateStore((s) => s.loadPreset);
+  const runSync = useEstateStore((s) => s.runSync);
+  const syncing = useEstateStore((s) => s.sync.kind === 'loading');
+  const setSettingsOpen = useEstateStore((s) => s.setSettingsOpen);
+  const plot = usePlot();
+  const layout = useLayout();
+  const finance = useFinance();
+  const [pdfBusy, setPdfBusy] = useState(false);
+
+  async function downloadPdf() {
+    setPdfBusy(true);
+    try {
+      const { generateProposalPdf } = await import('../services/proposalPdf');
+      const s = useEstateStore.getState();
+      await generateProposalPdf({ plot, layout, finance, projects: s.projects, selections: s.selections, scenario: s.scenario, share: s.share });
+      s.showToast('Investor proposal PDF downloaded', 'success');
+    } catch (e) {
+      useEstateStore.getState().showToast(`PDF failed: ${e instanceof Error ? e.message : String(e)}`, 'error');
+    } finally {
+      setPdfBusy(false);
+    }
+  }
+
+  return (
+    <header className="relative z-20 shrink-0 bg-forest-900 text-ivory shadow-[0_4px_30px_rgba(3,24,15,0.35)]">
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,rgba(212,175,55,0.14),transparent_55%)]" />
+      <div className="relative flex items-center gap-4 px-5 pb-2 pt-3">
+        <div className="flex items-center gap-3">
+          <div className="h-11 w-[112px] overflow-hidden rounded-xl bg-white shadow-[0_4px_14px_rgba(212,175,55,0.35)] ring-2 ring-gold-500/70">
+            <img src="/igo-logo.jpeg" alt="IGO Group logo" className="h-full w-full object-cover" style={{ objectPosition: '50% 52%' }} />
+          </div>
+          <div className="leading-tight">
+            <div className="font-display text-lg font-bold tracking-wide">
+              IGO <span className="text-gold-500">Agri Estate</span>
+            </div>
+            <div className="text-[10px] uppercase tracking-[0.22em] text-ivory/55">Interactive Land &amp; ROI Configurator</div>
+          </div>
+        </div>
+
+        <div className="ml-auto flex items-center gap-2">
+          <SyncChip />
+          <button className="btn-ghost" onClick={() => void runSync()} disabled={syncing} data-testid="sync-btn">
+            <IconSync className={syncing ? 'animate-spin' : ''} />
+            <span className="hidden md:inline">Sync Google Sheet</span>
+          </button>
+          <button className="btn-ghost px-2.5" onClick={() => setSettingsOpen(true)} aria-label="Data source settings" title="Data source settings">
+            <IconSettings />
+          </button>
+          <button className="btn-gold" onClick={() => void downloadPdf()} disabled={pdfBusy} data-testid="pdf-btn">
+            <IconDownload />
+            <span className="hidden md:inline">{pdfBusy ? 'Preparing…' : 'Download Investor Proposal'}</span>
+          </button>
+        </div>
+      </div>
+
+      <div className="relative flex flex-wrap items-end gap-x-6 gap-y-2 px-5 pb-3">
+        <div>
+          <div className="eyebrow mb-1 text-gold-400/90">Plot Size</div>
+          <div className="seg bg-white/5 ring-1 ring-white/10">
+            {plots.map((p) => {
+              const active = p.id === plotId;
+              return (
+                <button key={p.id} onClick={() => setPlot(p.id)} className={`seg-btn ${active ? 'text-forest-950' : 'text-ivory/75 hover:text-ivory'}`} data-testid={`plot-${p.id}`}>
+                  {active && <motion.span layoutId="plot-pill" className="absolute inset-0 rounded-lg bg-gold-500" transition={{ type: 'spring', stiffness: 500, damping: 38 }} />}
+                  <span className="relative">{p.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        <div className="pb-1.5 text-xs text-ivory/70">
+          <span className="num font-semibold text-ivory">{formatNum(plot.acres * 43560)}</span> sq.ft.
+          <span className="mx-2 text-ivory/30">|</span>
+          <span className="num">
+            {formatNum(layout.site.widthFt)} × {formatNum(layout.site.depthFt)} ft
+          </span>
+        </div>
+
+        <div className="min-w-0 flex-1">
+          <div className="eyebrow mb-1 text-gold-400/90">Estate Layout Preset</div>
+          <div className="seg max-w-full overflow-x-auto bg-white/5 ring-1 ring-white/10">
+            {PRESETS.map((p) => {
+              const active = p.id === presetId;
+              return (
+                <button
+                  key={p.id}
+                  onClick={() => loadPreset(p.id)}
+                  title={p.tagline}
+                  className={`seg-btn ${active ? 'text-forest-950' : 'text-ivory/75 hover:text-ivory'}`}
+                  data-testid={`preset-${p.id}`}
+                >
+                  {active && <motion.span layoutId="preset-pill" className="absolute inset-0 rounded-lg bg-ivory" transition={{ type: 'spring', stiffness: 500, damping: 38 }} />}
+                  <span className="relative">{p.name}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        <div className="hidden pb-1.5 text-right text-xs text-ivory/60 2xl:block">
+          Total investment <span className="num ml-1 font-semibold text-gold-400">₹{formatNum(finance.totalInvestment)}</span>
+        </div>
+      </div>
+    </header>
+  );
+}

@@ -1,0 +1,107 @@
+export type ModelKey = 'goat' | 'polyhouse' | 'hydroponics' | 'biofloc' | 'mushroom' | 'orchard' | 'trees' | 'field';
+
+export interface Plot {
+  id: string;
+  label: string;
+  acres: number;
+  /** Land price per acre in INR */
+  pricePerAcre: number;
+  /** Expected yearly land appreciation, percent (e.g. 10 = 10%) */
+  appreciationPct: number;
+}
+
+export interface Project {
+  id: string;
+  name: string;
+  category: string;
+  /** Footprint along the longer side, ft */
+  widthFt: number;
+  /** Footprint along the shorter side, ft */
+  depthFt: number;
+  /** Total project cost (CapEx + initial working capital), INR */
+  cost: number;
+  /** Net profit in Year 1 at the base scenario, before profit sharing, INR */
+  year1Profit: number;
+  /** Year-on-year profit growth after Year 1, percent */
+  growthPct: number;
+  /** Optional explicit Year 1–5 net profits (overrides growth), INR */
+  yearProfits?: number[];
+  /** Share of project cost that is CapEx, percent (rest = initial OpEx / working capital) */
+  capexPct: number;
+  /** Operating cost as a share of revenue, percent (used to build the P&L view) */
+  opexRatioPct: number;
+  roiSheetUrl: string;
+  driveDocsUrl: string;
+  model: ModelKey;
+  /** Foliage / accent colour for the 3D model */
+  accent: string;
+  description: string;
+  /** Where the figures come from, shown in the ROI drawer */
+  sourceNote: string;
+  /** true = taken from the IGO ROI sheet, false = indicative placeholder */
+  fromSheet: boolean;
+}
+
+export interface PresetItem {
+  projectId: string;
+  qty: number;
+}
+
+export interface Preset {
+  id: string;
+  name: string;
+  tagline: string;
+  items: PresetItem[];
+}
+
+export type Scenario = 'conservative' | 'base' | 'optimistic';
+export type ShareModel = 'self' | 'igo80' | 'igo70';
+export type ViewMode = '3d' | '2d' | 'heat';
+
+/** projectId -> quantity, insertion order = placement priority */
+export type Selections = Record<string, number>;
+
+export interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  d: number;
+}
+
+export interface PlacedUnit extends Rect {
+  key: string;
+  projectId: string;
+  index: number;
+  rotated: boolean;
+}
+
+export interface SiteGeometry {
+  totalSqft: number;
+  widthFt: number;
+  depthFt: number;
+  infraSqft: number;
+  /** Front strip: entry arch, internal road, borewell/tank, utility */
+  infra: Rect;
+  road: Rect;
+  utility: Rect;
+  buildable: Rect;
+  setbackFt: number;
+  aisleFt: number;
+}
+
+export interface LayoutResult {
+  site: SiteGeometry;
+  placed: PlacedUnit[];
+  unplaced: { projectId: string; index: number }[];
+  fits: boolean;
+  footprintSqft: number;
+  allocatedSqft: number;
+  freeSqft: number;
+  utilizationPct: number;
+}
+
+export type SyncStatus =
+  | { kind: 'seed' }
+  | { kind: 'loading' }
+  | { kind: 'synced'; at: number; projects: number; plots: number }
+  | { kind: 'error'; message: string };
