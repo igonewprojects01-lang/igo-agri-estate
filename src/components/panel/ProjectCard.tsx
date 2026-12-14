@@ -1,7 +1,7 @@
 import { motion } from 'framer-motion';
 import { memo, useEffect, useMemo, useRef } from 'react';
 import { projectMetrics } from '../../engine/finance';
-import { fits, maxAdditional } from '../../engine/packing';
+import { fits, fitsOnEmpty, maxAdditional } from '../../engine/packing';
 import { usePlot } from '../../store/selectors';
 import { useEstateStore } from '../../store/useEstateStore';
 import type { Project } from '../../types';
@@ -35,6 +35,9 @@ export const ProjectCard = memo(function ProjectCard({ project }: { project: Pro
   const m = useMemo(() => projectMetrics(project, scenario, share), [project, scenario, share]);
   const canAdd = useMemo(() => fits(plot, projects, { ...selections, [project.id]: qty + 1 }), [plot, projects, selections, project.id, qty]);
   const more = useMemo(() => (qty > 0 && canAdd ? maxAdditional(plot, projects, selections, project.id, 99) : 0), [qty, canAdd, plot, projects, selections, project.id]);
+  // When it does not fit: is the plot just full (room can be made), or is the unit too big for this plot?
+  const plotFull = useMemo(() => !canAdd && fitsOnEmpty(plot, projects, project.id), [canAdd, plot, projects, project.id]);
+  const makeRoom = useEstateStore((s) => s.makeRoom);
   const area = project.widthFt * project.depthFt;
 
   useEffect(() => {
@@ -56,11 +59,16 @@ export const ProjectCard = memo(function ProjectCard({ project }: { project: Pro
             <span className="rounded-full bg-forest-900/[0.06] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-forest-700">{project.category}</span>
             {!project.fromSheet && <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-medium text-slate-600">Indicative</span>}
             {qty > 0 && <span className="num rounded-full bg-forest-900 px-2 py-0.5 text-[10px] font-semibold text-gold-400">×{qty} on estate</span>}
-            {!canAdd && qty === 0 && (
-              <span className="rounded-full bg-red-50 px-2 py-0.5 text-[10px] font-semibold text-red-700 ring-1 ring-red-200" data-testid={`nofit-${project.id}`}>
-                Insufficient Land Area
-              </span>
-            )}
+            {!canAdd && qty === 0 &&
+              (plotFull ? (
+                <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800 ring-1 ring-amber-200" data-testid={`full-${project.id}`} title="Fits on this plot, but the current plan already uses the space">
+                  Plot full — make room
+                </span>
+              ) : (
+                <span className="rounded-full bg-red-50 px-2 py-0.5 text-[10px] font-semibold text-red-700 ring-1 ring-red-200" data-testid={`nofit-${project.id}`}>
+                  Insufficient Land Area
+                </span>
+              ))}
           </div>
           <h3 className="mt-1 truncate text-[15px] font-semibold">{project.name}</h3>
           <div className="num text-[11px] text-forest-900/55">
@@ -80,14 +88,25 @@ export const ProjectCard = memo(function ProjectCard({ project }: { project: Pro
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {qty === 0 ? (
-          <button
-            onClick={() => addUnit(project.id)}
-            disabled={!canAdd}
-            data-testid={`add-${project.id}`}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-forest-900 px-3.5 py-2 text-xs font-semibold text-ivory transition hover:bg-forest-800 active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-forest-900/25"
-          >
-            <IconPlus width={14} height={14} /> Add to Estate
-          </button>
+          plotFull ? (
+            <button
+              onClick={() => makeRoom(project.id)}
+              data-testid={`makeroom-${project.id}`}
+              title="Removes crop modules from this plot until this unit fits"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-amber-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-amber-700 active:scale-[0.98]"
+            >
+              <IconPlus width={14} height={14} /> Make room &amp; add
+            </button>
+          ) : (
+            <button
+              onClick={() => addUnit(project.id)}
+              disabled={!canAdd}
+              data-testid={`add-${project.id}`}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-forest-900 px-3.5 py-2 text-xs font-semibold text-ivory transition hover:bg-forest-800 active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-forest-900/25"
+            >
+              <IconPlus width={14} height={14} /> Add to Estate
+            </button>
+          )
         ) : (
           <>
             <div className="inline-flex items-center rounded-xl bg-forest-900 p-1 text-ivory">
@@ -107,7 +126,14 @@ export const ProjectCard = memo(function ProjectCard({ project }: { project: Pro
                 <IconPlus width={14} height={14} />
               </button>
             </div>
-            <span className={`num text-[11px] ${canAdd ? 'text-forest-900/50' : 'font-semibold text-red-700'}`}>{canAdd ? `room for ${more >= 99 ? '99+' : more} more` : 'Insufficient Land Area'}</span>
+            <span className={`num text-[11px] ${canAdd ? 'text-forest-900/50' : plotFull ? 'font-semibold text-amber-700' : 'font-semibold text-red-700'}`}>
+              {canAdd ? `room for ${more >= 99 ? '99+' : more} more` : plotFull ? 'Plot full' : 'Insufficient Land Area'}
+            </span>
+            {plotFull && (
+              <button onClick={() => makeRoom(project.id)} className="rounded-lg px-2 py-1 text-[11px] font-semibold text-amber-700 hover:bg-amber-50" data-testid={`makeroom-${project.id}`}>
+                Make room
+              </button>
+            )}
             <button onClick={() => removeProject(project.id)} className="ml-auto rounded-lg px-2 py-1 text-[11px] font-medium text-forest-900/55 hover:bg-forest-900/5 hover:text-red-700" data-testid={`remove-${project.id}`}>
               Remove
             </button>

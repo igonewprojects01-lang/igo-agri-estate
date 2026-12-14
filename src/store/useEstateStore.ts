@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { DEFAULT_PLOT_ID, DEFAULT_PRESET_ID, PRESETS, SEED_PLOTS, SEED_PROJECTS } from '../data/projectsData';
-import { fitSelections, fits } from '../engine/packing';
+import { fitSelections, fits, fitsOnEmpty, makeRoomFor } from '../engine/packing';
 import { syncFromSheet } from '../services/sheetSync';
 import type { Plot, Project, Scenario, Selections, ShareModel, SyncStatus, ViewMode } from '../types';
 
@@ -31,6 +31,7 @@ interface EstateState {
   setPlot: (id: string) => void;
   loadPreset: (id: string) => void;
   addUnit: (projectId: string) => void;
+  makeRoom: (projectId: string) => void;
   removeUnit: (projectId: string) => void;
   removeProject: (projectId: string) => void;
   setView: (v: ViewMode) => void;
@@ -139,11 +140,30 @@ export const useEstateStore = create<EstateState>()((set, get) => ({
   addUnit: (projectId) => {
     const { plots, plotId, projects, selections } = get();
     const next = { ...selections, [projectId]: (selections[projectId] ?? 0) + 1 };
-    if (!fits(getPlot(plots, plotId), projects, next)) {
-      get().showToast('Insufficient land area for another unit on this plot', 'warn');
+    const plot = getPlot(plots, plotId);
+    if (!fits(plot, projects, next)) {
+      get().showToast(
+        fitsOnEmpty(plot, projects, projectId)
+          ? 'This plot is already full — use “Make room & add” or remove a crop module first'
+          : 'Insufficient land area: this unit is larger than the plot’s usable area',
+        'warn',
+      );
       return;
     }
     set({ selections: next, presetId: 'custom', highlightProjectId: projectId });
+  },
+
+  makeRoom: (projectId) => {
+    const { plots, plotId, projects, selections } = get();
+    const res = makeRoomFor(getPlot(plots, plotId), projects, selections, projectId);
+    const name = (id: string) => projects.find((p) => p.id === id)?.name ?? id;
+    if (!res || (res.selections[projectId] ?? 0) <= (selections[projectId] ?? 0)) {
+      get().showToast(`Insufficient land area for ${name(projectId)} on this plot`, 'warn');
+      return;
+    }
+    set({ selections: res.selections, presetId: 'custom', highlightProjectId: projectId, selectedKey: null });
+    const removed = Object.entries(res.removed).map(([id, n]) => `${n}× ${name(id)}`);
+    get().showToast(`Added ${name(projectId)}${removed.length ? ` — made room by removing ${removed.join(', ')}` : ''}`, 'success');
   },
 
   removeUnit: (projectId) => {

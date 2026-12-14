@@ -61,7 +61,8 @@ export function moduleShape(site: SiteGeometry, areaSqft: number): { w: number; 
   return { w: best.w, d: best.d };
 }
 
-function expand(selections: Selections, projects: Map<string, Project>, site: SiteGeometry): Unit[] {
+/** `moduleWidth` overrides the module width (depth follows from its area). */
+function expand(selections: Selections, projects: Map<string, Project>, site: SiteGeometry, moduleWidth?: number): Unit[] {
   const units: Unit[] = [];
   const shapes = new Map<number, { w: number; d: number }>();
   for (const [projectId, qty] of Object.entries(selections)) {
@@ -71,8 +72,13 @@ function expand(selections: Selections, projects: Map<string, Project>, site: Si
     let d = p.depthFt;
     if (p.areaModule) {
       const area = Math.round(w * d * 100) / 100;
-      if (!shapes.has(area)) shapes.set(area, moduleShape(site, area));
-      ({ w, d } = shapes.get(area)!);
+      if (moduleWidth) {
+        w = moduleWidth;
+        d = area / moduleWidth;
+      } else {
+        if (!shapes.has(area)) shapes.set(area, moduleShape(site, area));
+        ({ w, d } = shapes.get(area)!);
+      }
     }
     // Area modules keep the orientation moduleShape chose (w along the frontage);
     // fixed units are laid long side along the frontage first.
@@ -136,7 +142,17 @@ export function packUnits(site: SiteGeometry, units: Unit[]) {
 export function computeLayout(plot: Plot, projects: Project[], selections: Selections): LayoutResult {
   const site = buildSite(plot);
   const map = new Map(projects.map((p) => [p.id, p]));
-  const { placed, unplaced } = packUnits(site, expand(selections, map, site));
+  let { placed, unplaced } = packUnits(site, expand(selections, map, site));
+  // Crop modules have a flexible shape. When the grid-optimal shape leaves units out
+  // (e.g. next to a goat shed or mushroom room), try other module shapes.
+  const hasModules = Object.entries(selections).some(([id, q]) => q > 0 && map.get(id)?.areaModule);
+  if (unplaced.length && hasModules) {
+    const b = site.buildable;
+    for (let w = 20; w <= b.w + EPS && unplaced.length; w += 1) {
+      const trial = packUnits(site, expand(selections, map, site, Math.min(w, b.w)));
+      if (trial.unplaced.length < unplaced.length) ({ placed, unplaced } = trial);
+    }
+  }
   const footprintSqft = placed.reduce((s, u) => s + u.w * u.d, 0);
   const allocatedSqft = site.infraSqft + footprintSqft;
   const freeSqft = Math.max(0, site.totalSqft - allocatedSqft);
@@ -154,6 +170,48 @@ export function computeLayout(plot: Plot, projects: Project[], selections: Selec
 
 export function fits(plot: Plot, projects: Project[], selections: Selections): boolean {
   return computeLayout(plot, projects, selections).fits;
+}
+
+/** True when one unit of the project fits on the bare plot (so "no room" means the plot is full, not too small). */
+export function fitsOnEmpty(plot: Plot, projects: Project[], projectId: string): boolean {
+  return fits(plot, projects, { [projectId]: 1 });
+}
+
+/**
+ * Frees space for one more unit of `projectId` by taking out other units —
+ * crop modules from the most-planted crop first — until it fits.
+ * Returns null when it cannot fit even on the bare plot.
+ */
+export function makeRoomFor(plot: Plot, projects: Project[], selections: Selections, projectId: string) {
+  if (!fitsOnEmpty(plot, projects, projectId)) return null;
+  const map = new Map(projects.map((p) => [p.id, p]));
+  const next: Selections = { ...selections, [projectId]: (selections[projectId] ?? 0) + 1 };
+  const removed: Record<string, number> = {};
+  while (!fits(plot, projects, next)) {
+    const candidates = Object.entries(next)
+      .filter(([id, q]) => id !== projectId && q > 0)
+      .sort(([a, qa], [b, qb]) => Number(Boolean(map.get(b)?.areaModule)) - Number(Boolean(map.get(a)?.areaModule)) || qb - qa);
+    if (!candidates.length) {
+      // Only units of this same project remain: drop the extra unit instead.
+      next[projectId] -= 1;
+      break;
+    }
+    const [id] = candidates[0];
+    next[id] -= 1;
+    if (next[id] <= 0) delete next[id];
+    removed[id] = (removed[id] ?? 0) + 1;
+  }
+  // Put back whatever still fits around the new unit, so only the space it needs is given up.
+  for (const id of Object.keys(removed)) {
+    while (removed[id] > 0) {
+      const trial = { ...next, [id]: (next[id] ?? 0) + 1 };
+      if (!fits(plot, projects, trial)) break;
+      next[id] = trial[id];
+      removed[id] -= 1;
+    }
+    if (removed[id] === 0) delete removed[id];
+  }
+  return { selections: next, removed };
 }
 
 /** How many more units of `projectId` can be added on top of the current selections. */
