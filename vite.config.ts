@@ -3,6 +3,8 @@ import react from '@vitejs/plugin-react';
 
 export default defineConfig({
   plugins: [react()],
+  // Relative asset paths so the built app runs from any folder or hosting sub-path.
+  base: './',
   server: { port: 5183, strictPort: true },
   build: {
     chunkSizeWarningLimit: 2500,
