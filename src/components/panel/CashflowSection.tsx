@@ -2,7 +2,7 @@ import { motion } from 'framer-motion';
 import { useState } from 'react';
 import { Area, Bar, CartesianGrid, ComposedChart, Legend, Line, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useFinance } from '../../store/selectors';
-import { formatINR, formatINRShort, formatMonths } from '../../utils/format';
+import { formatINR, formatINRAxis, formatINRShort, formatMonths } from '../../utils/format';
 
 type Tab = 'breakeven' | 'sharing' | 'land';
 const TABS: { key: Tab; label: string }[] = [
@@ -73,7 +73,7 @@ export function CashflowSection() {
                 </defs>
                 <CartesianGrid stroke={C.grid} vertical={false} />
                 <XAxis dataKey="year" type="number" domain={[0, 5]} ticks={[0, 1, 2, 3, 4, 5]} tickFormatter={(v: number) => (v === 0 ? 'Start' : `Y${v}`)} tick={axis} axisLine={false} tickLine={false} />
-                <YAxis tickFormatter={formatINRShort} tick={axis} axisLine={false} tickLine={false} width={70} />
+                <YAxis tickFormatter={formatINRAxis} tick={axis} axisLine={false} tickLine={false} width={70} />
                 <Tooltip content={<TooltipBox />} />
                 <Legend wrapperStyle={{ fontSize: 11 }} />
                 <Area type="monotone" dataKey="cumulativeProfit" name="Cumulative net profit" stroke={C.profit} strokeWidth={2.5} fill="url(#gProfit)" isAnimationActive animationDuration={700} />
@@ -95,7 +95,7 @@ export function CashflowSection() {
               <ComposedChart data={yearRows} margin={{ top: 10, right: 12, left: 0, bottom: 0 }}>
                 <CartesianGrid stroke={C.grid} vertical={false} />
                 <XAxis dataKey="year" tickFormatter={(v: number) => `Year ${v}`} tick={axis} axisLine={false} tickLine={false} />
-                <YAxis tickFormatter={formatINRShort} tick={axis} axisLine={false} tickLine={false} width={70} />
+                <YAxis tickFormatter={formatINRAxis} tick={axis} axisLine={false} tickLine={false} width={70} />
                 <Tooltip content={<TooltipBox />} />
                 <Legend wrapperStyle={{ fontSize: 11 }} />
                 <Bar dataKey="investorProfit" name={`Investor share (${f.investorPct}%)`} stackId="s" fill={C.profit} radius={[0, 0, 0, 0]} />
@@ -105,7 +105,7 @@ export function CashflowSection() {
               <ComposedChart data={f.rows} margin={{ top: 10, right: 12, left: 0, bottom: 0 }}>
                 <CartesianGrid stroke={C.grid} vertical={false} />
                 <XAxis dataKey="year" tickFormatter={(v: number) => (v === 0 ? 'Start' : `Y${v}`)} tick={axis} axisLine={false} tickLine={false} />
-                <YAxis tickFormatter={formatINRShort} tick={axis} axisLine={false} tickLine={false} width={70} />
+                <YAxis tickFormatter={formatINRAxis} tick={axis} axisLine={false} tickLine={false} width={70} />
                 <Tooltip content={<TooltipBox />} />
                 <Legend wrapperStyle={{ fontSize: 11 }} />
                 <Bar dataKey="landValue" name="Appreciated land value" fill={C.land} radius={[6, 6, 0, 0]} barSize={22} />

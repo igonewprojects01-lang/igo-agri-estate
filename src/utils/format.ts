@@ -7,20 +7,31 @@ export function formatINR(value: number): string {
   return `${sign}₹${inr.format(Math.round(Math.abs(value)))}`;
 }
 
-/** ₹20.0 L / ₹1.24 Cr */
-export function formatINRShort(value: number): string {
+/** Every on-screen amount is shown in full Indian rupees: ₹23,74,717 */
+export const formatINRShort = formatINR;
+
+/** Amount in words for helper lines: "23.75 lakh rupees" / "1.24 crore rupees" */
+export function formatINRWords(value: number): string {
   const abs = Math.abs(value);
-  const sign = value < 0 ? '−' : '';
-  if (abs >= 1e7) return `${sign}₹${(abs / 1e7).toFixed(2)} Cr`;
-  if (abs >= 1e5) return `${sign}₹${(abs / 1e5).toFixed(abs >= 1e6 ? 1 : 2)} L`;
-  if (abs >= 1e3) return `${sign}₹${(abs / 1e3).toFixed(1)} K`;
-  return `${sign}₹${Math.round(abs)}`;
+  const sign = value < 0 ? 'minus ' : '';
+  if (abs >= 1e7) return `${sign}${(abs / 1e7).toFixed(2)} crore rupees`;
+  if (abs >= 1e5) return `${sign}${(abs / 1e5).toFixed(2)} lakh rupees`;
+  return `${sign}${inr.format(Math.round(abs))} rupees`;
 }
 
-/** PDF-safe (standard fonts have no ₹ glyph) */
+/** Compact rupee label for chart axes only: ₹20 L / ₹1.2 Cr */
+export function formatINRAxis(value: number): string {
+  const abs = Math.abs(value);
+  const sign = value < 0 ? '−' : '';
+  if (abs >= 1e7) return `${sign}₹${+(abs / 1e7).toFixed(2)} Cr`;
+  if (abs >= 1e5) return `${sign}₹${+(abs / 1e5).toFixed(1)} L`;
+  return `${sign}₹${inr.format(Math.round(abs))}`;
+}
+
+/** PDF-safe (standard fonts have no ₹ glyph): INR 23,74,717 */
 export function formatRs(value: number): string {
   const sign = value < 0 ? '-' : '';
-  return `${sign}Rs. ${inr.format(Math.round(Math.abs(value)))}`;
+  return `${sign}INR ${inr.format(Math.round(Math.abs(value)))}`;
 }
 
 export function formatSqft(value: number): string {

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useFinance } from '../../store/selectors';
-import { formatINR, formatINRShort, formatMonths, formatPct } from '../../utils/format';
+import { formatINR, formatINRShort, formatINRWords, formatMonths, formatPct } from '../../utils/format';
 import { AnimatedNumber } from '../AnimatedNumber';
 
 function Kpi({ label, value, sub, accent, testId }: { label: string; value: ReactNode; sub?: ReactNode; accent?: boolean; testId?: string }) {
@@ -30,9 +30,9 @@ export function FinancialSummary() {
           </div>
         </div>
         <div className="relative grid grid-cols-3 gap-2">
-          <Kpi label="Land Cost" value={<AnimatedNumber value={f.landCost} format={formatINRShort} />} sub={formatINR(f.landCost)} />
-          <Kpi label="Projects Cost" value={<AnimatedNumber value={f.projectsCost} format={formatINRShort} />} sub={formatINR(f.projectsCost)} />
-          <Kpi label="Total Investment" accent value={<AnimatedNumber value={f.totalInvestment} format={formatINRShort} />} sub={formatINR(f.totalInvestment)} testId="kpi-total" />
+          <Kpi label="Land Cost" value={<AnimatedNumber value={f.landCost} format={formatINR} />} sub={formatINRWords(f.landCost)} />
+          <Kpi label="Projects Cost" value={<AnimatedNumber value={f.projectsCost} format={formatINR} />} sub={formatINRWords(f.projectsCost)} />
+          <Kpi label="Total Investment" accent value={<AnimatedNumber value={f.totalInvestment} format={formatINR} />} sub={formatINRWords(f.totalInvestment)} testId="kpi-total" />
           <Kpi
             label="Year-1 Net Profit"
             value={<AnimatedNumber value={f.year1Net} format={formatINRShort} />}
