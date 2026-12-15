@@ -9,6 +9,16 @@ export const IconLeaf = (p: P) => (
     <path d="M4 20c4-4 7-6 11-8" />
   </svg>
 );
+export const IconExpand = (p: P) => (
+  <svg {...base} {...p}>
+    <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+  </svg>
+);
+export const IconShrink = (p: P) => (
+  <svg {...base} {...p}>
+    <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />
+  </svg>
+);
 export const IconSync = (p: P) => (
   <svg {...base} {...p}>
     <path d="M20 11a8 8 0 0 0-14.9-3M4 4v4h4" />

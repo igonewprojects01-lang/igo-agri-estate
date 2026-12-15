@@ -1,4 +1,5 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { useIsFullscreen } from './utils/fullscreen';
 import { Presentation } from './components/Presentation';
 import { TopBar } from './components/TopBar';
 import { EstateCanvas } from './components/canvas/EstateCanvas';
@@ -11,17 +12,37 @@ import { useEstateStore } from './store/useEstateStore';
 
 export default function App() {
   const runSync = useEstateStore((s) => s.runSync);
+  const canvasFull = useEstateStore((s) => s.canvasFull);
+  const setCanvasFull = useEstateStore((s) => s.setCanvasFull);
+  const isFs = useIsFullscreen();
+  const [wasFs, setWasFs] = useState(false);
 
   // Seed data renders instantly; if a sheet is configured, sync in the background.
   useEffect(() => {
     if (hasExplicitSource()) void runSync();
   }, [runSync]);
 
+  // Leaving browser full screen (Esc) also closes the full view.
+  useEffect(() => {
+    if (wasFs && !isFs && canvasFull) setCanvasFull(false);
+    setWasFs(isFs);
+  }, [isFs]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Esc closes the full view when the browser did not grant real full screen.
+  useEffect(() => {
+    if (!canvasFull) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !useEstateStore.getState().presenting) setCanvasFull(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [canvasFull, setCanvasFull]);
+
   return (
     <div className="flex h-full flex-col overflow-hidden">
       <TopBar />
       <main className="flex min-h-0 flex-1 flex-col lg:flex-row">
-        <section className="relative h-[62vh] shrink-0 lg:h-auto lg:w-[60%]">
+        <section className={canvasFull ? 'fixed inset-0 z-[80] bg-forest-950' : 'relative h-[62vh] shrink-0 lg:h-auto lg:w-[60%]'}>
           <EstateCanvas />
         </section>
         <aside className="min-h-0 flex-1 overflow-y-auto border-l border-forest-900/10 bg-gradient-to-b from-ivory to-[#EEF1EC] lg:w-[40%] lg:flex-none">

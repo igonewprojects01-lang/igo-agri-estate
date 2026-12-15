@@ -4,7 +4,8 @@ import { PRESETS } from '../data/projectsData';
 import { useFinance, useLayout, usePlot } from '../store/selectors';
 import { useEstateStore } from '../store/useEstateStore';
 import { formatNum } from '../utils/format';
-import { IconDownload, IconSettings, IconSync } from './icons';
+import { enterFullscreen, exitFullscreen, useIsFullscreen } from '../utils/fullscreen';
+import { IconDownload, IconExpand, IconSettings, IconShrink, IconSync } from './icons';
 
 function SyncChip() {
   const sync = useEstateStore((s) => s.sync);
@@ -39,6 +40,17 @@ export function TopBar() {
   const layout = useLayout();
   const finance = useFinance();
   const [pdfBusy, setPdfBusy] = useState(false);
+  const isFs = useIsFullscreen();
+
+  async function toggleFullscreen() {
+    if (isFs) return exitFullscreen();
+    const ok = await enterFullscreen();
+    if (!ok) {
+      useEstateStore
+        .getState()
+        .showToast('This page blocks full screen. Press F11, or open the app in its own browser tab. Use "Full view" on the map for a full-window view.', 'warn');
+    }
+  }
 
   async function downloadPdf() {
     setPdfBusy(true);
@@ -78,6 +90,15 @@ export function TopBar() {
           </button>
           <button className="btn-ghost px-2.5" onClick={() => setSettingsOpen(true)} aria-label="Data source settings" title="Data source settings">
             <IconSettings />
+          </button>
+          <button
+            className="btn-ghost"
+            onClick={() => void toggleFullscreen()}
+            data-testid="fullscreen-btn"
+            title={isFs ? 'Exit full screen (Esc)' : 'Open the app full screen'}
+          >
+            {isFs ? <IconShrink /> : <IconExpand />}
+            <span className="hidden lg:inline">{isFs ? 'Exit full screen' : 'Full screen'}</span>
           </button>
           <button className="btn-ghost border-gold-500/60 text-gold-300" onClick={() => useEstateStore.getState().setPresenting(true)} data-testid="present-btn" title="Full-screen cinematic tour of the estate for investors">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

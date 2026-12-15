@@ -31,6 +31,9 @@ interface EstateState {
   timeOfDay: 'morning' | 'noon' | 'golden';
   quality: 'cinematic' | 'balanced';
   presenting: boolean;
+  /** Map / 3D view fills the whole window */
+  canvasFull: boolean;
+  setCanvasFull: (v: boolean) => void;
   setTimeOfDay: (t: 'morning' | 'noon' | 'golden') => void;
   setQuality: (q: 'cinematic' | 'balanced') => void;
   setPresenting: (p: boolean) => void;
@@ -118,6 +121,8 @@ export const useEstateStore = create<EstateState>()((set, get) => ({
   timeOfDay: 'morning',
   quality: 'cinematic',
   presenting: false,
+  canvasFull: false,
+  setCanvasFull: (canvasFull) => set({ canvasFull }),
   setTimeOfDay: (timeOfDay) => set({ timeOfDay }),
   setQuality: (quality) => set({ quality }),
   setPresenting: (presenting) => set({ presenting, selectedKey: null }),

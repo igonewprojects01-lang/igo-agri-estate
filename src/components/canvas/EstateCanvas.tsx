@@ -5,7 +5,8 @@ import { useEstateStore } from '../../store/useEstateStore';
 import type { ViewMode } from '../../types';
 import { formatNum, formatPct } from '../../utils/format';
 import { AnimatedNumber } from '../AnimatedNumber';
-import { IconCube, IconGrid, IconHeat } from '../icons';
+import { IconCube, IconExpand, IconGrid, IconHeat, IconShrink } from '../icons';
+import { enterFullscreen, exitFullscreen } from '../../utils/fullscreen';
 import { MasterPlan } from './MasterPlan';
 import { HEAT_GRADIENT, Plan2D } from './Plan2D';
 
@@ -88,7 +89,20 @@ export function EstateCanvas() {
   const layout = useLayout();
   const plot = usePlot();
   const presenting = useEstateStore((s) => s.presenting);
+  const canvasFull = useEstateStore((s) => s.canvasFull);
+  const setCanvasFull = useEstateStore((s) => s.setCanvasFull);
   const util = layout.utilizationPct;
+
+  async function toggleFull() {
+    if (canvasFull) {
+      setCanvasFull(false);
+      await exitFullscreen();
+      return;
+    }
+    setCanvasFull(true);
+    // Real browser full screen when allowed; otherwise the view still fills the window.
+    await enterFullscreen();
+  }
 
   return (
     <div className="absolute inset-0 overflow-hidden bg-forest-950">
@@ -126,9 +140,10 @@ export function EstateCanvas() {
             </button>
           ))}
         </div>
+        <div className="flex-1" />
         {(view === '3d' || view === 'estate3d') && <LookControls />}
         {(view === '2d' || view === 'heat' || view === '3d') && (
-          <div className="glass-dark pointer-events-auto hidden rounded-2xl px-3 py-2 text-right text-[11px] leading-tight 2xl:block">
+          <div className={`glass-dark pointer-events-auto hidden rounded-2xl px-3 py-2 text-right text-[11px] leading-tight 2xl:block`}>
             <div className="eyebrow text-gold-400">
               {plot.label}
               {plot.cents ? ` · ${plot.cents} cents` : ''}
@@ -139,6 +154,15 @@ export function EstateCanvas() {
             <div className="num text-ivory/50">12% farm road & utility · {formatNum(layout.site.infraSqft)} sq.ft.</div>
           </div>
         )}
+        <button
+          onClick={() => void toggleFull()}
+          data-testid="canvas-full"
+          title={canvasFull ? 'Exit full view (Esc)' : 'Show this view full screen'}
+          className="glass-dark pointer-events-auto flex shrink-0 items-center gap-1.5 rounded-2xl px-3 py-2 text-xs font-medium text-ivory/85 shadow-xl hover:text-gold-300"
+        >
+          {canvasFull ? <IconShrink /> : <IconExpand />}
+          <span className="hidden sm:inline">{canvasFull ? 'Exit full view' : 'Full view'}</span>
+        </button>
       </div>
 
       {view === 'heat' && (
