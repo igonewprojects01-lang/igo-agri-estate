@@ -11,6 +11,8 @@ import { ESTATE_EXT } from '../canvas/estateGeometry';
 const Estate3D = lazy(() => import('../canvas/Estate3D'));
 
 const HERO_SHOT = { target: [0, 0, 0] as [number, number, number], distance: ESTATE_EXT * 0.92, pitch: 33, yaw: -28, drift: 1.3 };
+/** Phones: the 3D sits in the top half above the text, so pull back to fit the narrow width and look down more. */
+const HERO_SHOT_PHONE = { target: [0, 0, 0] as [number, number, number], distance: ESTATE_EXT * 1.25, pitch: 48, yaw: -28, drift: 1.3 };
 
 class Quiet extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -100,6 +102,7 @@ export function Landing() {
   const setPresenting = useEstateStore((s) => s.setPresenting);
   const plans = useEstateStore((s) => s.plans);
   const presenting = useEstateStore((s) => s.presenting);
+  const narrow = typeof window !== 'undefined' && window.innerWidth < 768;
   const scroller = useRef<HTMLDivElement>(null);
 
   const open = (plotId?: string, view: ViewMode = 'plan') => {
@@ -171,11 +174,11 @@ export function Landing() {
 
       {/* ── hero ── */}
       <section className="relative isolate overflow-hidden bg-forest-950 text-ivory">
-        <div className="absolute inset-0 -z-10 bg-[linear-gradient(180deg,#9DB8C9_0%,#C9D6BE_55%,#7E9363_100%)]">
+        <div className="absolute inset-x-0 top-0 -z-10 h-[56svh] bg-[linear-gradient(180deg,#9DB8C9_0%,#C9D6BE_55%,#7E9363_100%)] md:inset-0 md:h-auto">
           {!presenting && (
             <Quiet>
               <Suspense fallback={null}>
-                <Estate3D shot={HERO_SHOT} labels={false} />
+                <Estate3D shot={narrow ? HERO_SHOT_PHONE : HERO_SHOT} labels={false} />
               </Suspense>
             </Quiet>
           )}
