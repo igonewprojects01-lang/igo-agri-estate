@@ -80,7 +80,7 @@ export const ProjectCard = memo(function ProjectCard({ project }: { project: Pro
       </div>
 
       <div className="mt-3 grid grid-cols-4 gap-2 rounded-xl bg-forest-900/[0.035] px-3 py-2">
-        <Stat label="Project Cost" value={formatINR(project.cost)} />
+        <Stat label={project.exGst ? 'Cost excl. GST' : 'Project Cost'} value={formatINR(project.cost)} />
         <Stat label="Profit / yr" value={formatINR(m.avgInvestor)} strong />
         <Stat label="Payback" value={formatMonths(m.paybackMonths)} />
         <Stat label="ROI / yr" value={formatPct(m.roiPct)} strong />

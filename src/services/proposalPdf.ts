@@ -139,7 +139,7 @@ export async function generateProposalPdf(input: ProposalInput) {
     .map(([id, qty]) => {
       const p = map.get(id)!;
       const m = projectMetrics(p, scenario, share);
-      return [p.name + (p.fromSheet ? '' : ' *'), String(qty), formatNum(p.widthFt * p.depthFt * qty), formatRs(p.cost * qty), formatRs(m.avgInvestor * qty), formatMonths(m.paybackMonths), formatPct(m.roiPct)];
+      return [p.name + (p.fromSheet ? '' : ' *'), String(qty), formatNum(p.widthFt * p.depthFt * qty), formatRs(p.cost * qty) + (p.exGst ? ' + GST' : ''), formatRs(m.avgInvestor * qty), formatMonths(m.paybackMonths), formatPct(m.roiPct)];
     });
   autoTable(doc, {
     ...tableStyle,

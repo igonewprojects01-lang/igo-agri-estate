@@ -46,6 +46,8 @@ export interface Project {
   depthFt: number;
   /** Total project cost (CapEx + initial working capital), INR */
   cost: number;
+  /** True when `cost` is quoted excluding GST (GST is charged extra) */
+  exGst?: boolean;
   /** Net profit in Year 1 at the base scenario, before profit sharing, INR */
   year1Profit: number;
   /** Year-on-year profit growth after Year 1, percent */

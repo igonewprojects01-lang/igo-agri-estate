@@ -61,7 +61,7 @@ export function RoiDrawer() {
               </div>
               <div className="mt-4 grid grid-cols-4 gap-2 text-center">
                 {[
-                  ['Project Cost', formatINR(p.cost)],
+                  [p.exGst ? 'Project Cost (excl. GST)' : 'Project Cost', formatINR(p.cost)],
                   ['Profit / yr', formatINR(data.m.avgInvestor)],
                   ['Payback', formatMonths(data.m.paybackMonths)],
                   ['ROI / yr', formatPct(data.m.roiPct)],

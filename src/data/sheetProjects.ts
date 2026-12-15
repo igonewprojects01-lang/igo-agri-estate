@@ -58,6 +58,8 @@ interface Spec {
   unit?: { w: number; d: number };
   capexPct?: number;
   opexRatioPct?: number;
+  /** Capital is quoted excluding GST */
+  exGst?: boolean;
 }
 
 const inr = (n: number) => `${n < 0 ? '−' : ''}₹${Math.abs(Math.round(n)).toLocaleString('en-IN')}`;
@@ -68,7 +70,7 @@ function toProject(s: Spec): Project {
   const isModule = !s.unit;
   const f = isModule ? MODULE_SQFT / basisSqft : 1;
   const yearProfits = s.profits.map((p) => p * f);
-  const docText = `ROI document (${basisLabel}): capital ${inr(s.capital)}; net profit Y1–Y5 ${s.profits.map(inr).join(' / ')}.`;
+  const docText = `ROI document (${basisLabel}): capital ${inr(s.capital)}${s.exGst ? ' excluding GST' : ''}; net profit Y1–Y5 ${s.profits.map(inr).join(' / ')}.`;
   const scaleText = isModule ? ` Shown per ${MODULE_CENTS}-cent module (${MODULE_SQFT.toLocaleString('en-IN')} sq.ft.), i.e. × ${f.toFixed(3)}.` : ' Shown for one complete unit.';
   return {
     id: s.id,
@@ -77,6 +79,7 @@ function toProject(s: Spec): Project {
     widthFt: s.unit ? Math.max(s.unit.w, s.unit.d) : MOD_W,
     depthFt: s.unit ? Math.min(s.unit.w, s.unit.d) : MOD_D,
     cost: s.capital * f,
+    exGst: s.exGst,
     year1Profit: yearProfits[0],
     growthPct: 0,
     yearProfits,
@@ -135,8 +138,8 @@ const SPECS: Spec[] = [
   { id: 'seabass-tank', name: 'Seabass Tank Culture', cat: 'aqua', model: 'biofloc', accent: '#2F7FC1', capital: 3_38_800, profits: flat(2_36_540), unit: { w: 40, d: 25 }, basisLabel: '1,000 sq.ft. unit', roi: gdoc('1cbsotwq8QQo-9r3Hwx1b2CLumQHnovwNy17wP0VgfKQ'), description: 'Two 23 m³ tanks of Asian seabass with aeration, 2 cycles a year.', capexPct: 85 },
 
   // ── New projects / livestock (IGO ROI - 2026 dashboard) ─────────────
-  { id: 'goat', name: 'Goat Farming (110 Goats)', cat: 'newp', model: 'goat', accent: '#B7793F', capital: 20_74_204, profits: flat(29_19_600), unit: { w: 55, d: 40 }, basisLabel: '110-goat unit (2,200 sq.ft.)', roi: pdf('100CjgdoSA0-kGOYoJhI_ooYLHmM5YSHv'), description: 'Elevated super-structure goat shed, 2,200 sq.ft. at 20 sq.ft. per goat (55 × 40 ft); 3 fattening cycles a year (Ramadan, Bakrid, normal sales).', note: 'IGO ROI IGO/ROI/2026-27/020 (23 Nov 2026): shed 2,200 sq.ft. × ₹799 = ₹17,57,800 + 18% GST ₹3,16,404. Net profit after 10% tolerance.', capexPct: 100, opexRatioPct: 64 },
-  { id: 'mushroom', name: 'Oyster Mushroom Unit (1,000 sq.ft.)', cat: 'newp', model: 'mushroom', accent: '#E9DFC8', capital: 14_16_000, profits: flat(7_30_600), unit: { w: 40, d: 25 }, basisLabel: '1,000 sq.ft. unit', roi: pdf('10Y0Dp-C-18xi-cFAF4EK0RQUA0ubRQ3c'), description: 'Outdoor oyster mushroom structure (P. florida), 1,600 bags, 6 cycles of 55 days a year.', note: 'IGO ROI IGO/ROI/2026-27/024 (2 Dec 2026): 1,000 sq.ft. × ₹1,200 = ₹12,00,000 + 18% GST ₹2,16,000. Profit shown at the low end (₹160/kg); at ₹200/kg it is ₹13,45,000 a year.', capexPct: 100, opexRatioPct: 70 },
+  { id: 'goat', name: 'Goat Farming (100 Goats)', cat: 'newp', model: 'goat', accent: '#B7793F', capital: 17_57_800, exGst: true, profits: flat(26_10_000), unit: { w: 55, d: 40 }, basisLabel: '100-goat unit (2,200 sq.ft.)', roi: `roi/goat-farming-roi.pdf`, description: 'Elevated super-structure goat shed, 2,200 sq.ft. at 22 sq.ft. per goat (55 × 40 ft); 3 fattening cycles a year (Ramadan, Bakrid, normal sales).', note: 'IGO Goat Farming ROI Report: shed 2,200 sq.ft. = ₹17,57,800 excluding GST. Revenue ₹74,00,000 − expenses ₹45,00,000 = ₹29,00,000, less 10% tolerance = ₹26,10,000 net a year.', capexPct: 100, opexRatioPct: 65 },
+  { id: 'mushroom', name: 'Oyster Mushroom Unit (1,000 sq.ft.)', cat: 'newp', model: 'mushroom', accent: '#E9DFC8', capital: 12_00_000, exGst: true, profits: flat(7_30_600), unit: { w: 40, d: 25 }, basisLabel: '1,000 sq.ft. unit (40 × 25 ft)', roi: pdf('10Y0Dp-C-18xi-cFAF4EK0RQUA0ubRQ3c'), description: 'Oyster mushroom structure, 40 × 25 ft (P. florida), 1,600 bags, 6 cycles of 55 days a year.', note: 'IGO costing: construction 1,000 sq.ft. × ₹1,200 = ₹12,00,000 excluding GST. Profit from IGO/ROI/2026-27/024 at the low end (₹160/kg); at ₹200/kg it is ₹13,45,000 a year.', capexPct: 100, opexRatioPct: 70 },
   { id: 'microgreens', name: 'Microgreens (100 sq.ft.)', cat: 'newp', model: 'mushroom', accent: '#8BC34A', capital: 2_25_875, profits: flat(1_67_930), unit: { w: 10, d: 10 }, basisLabel: '100 sq.ft. unit', roi: 'https://docs.google.com/spreadsheets/d/1ewOVK1jPaATRPupJ70RtfAVVX29HOX_lGr_iDE1W2Mg/edit#gid=741440017', description: 'Multi-tier microgreen racks with LED grow lights.', note: 'From the IGO ROI - 2026 dashboard.', capexPct: 85, opexRatioPct: 50 },
 ];
 

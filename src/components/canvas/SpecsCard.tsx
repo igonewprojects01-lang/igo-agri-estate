@@ -40,7 +40,7 @@ export function SpecsCard({ unit }: { unit: PlacedUnit }) {
       <div className="num mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-[11px]">
         <span className="text-ivory/55">Footprint</span>
         <span className="text-right">{formatNum(unit.w * unit.d)} sq.ft.</span>
-        <span className="text-ivory/55">Project cost</span>
+        <span className="text-ivory/55">Project cost{p.exGst ? ' (excl. GST)' : ''}</span>
         <span className="text-right">{formatINR(p.cost)}</span>
         <span className="text-ivory/55">Yr-1 profit</span>
         <span className="text-right font-semibold text-gold-400">{formatINR(m.investor[0])}</span>
