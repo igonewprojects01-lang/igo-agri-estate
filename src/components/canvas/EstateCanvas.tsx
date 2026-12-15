@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { Component, lazy, Suspense, type ReactNode } from 'react';
-import { useLayout, usePlot } from '../../store/selectors';
+import { useLayout } from '../../store/selectors';
 import { useEstateStore } from '../../store/useEstateStore';
 import type { ViewMode } from '../../types';
 import { formatNum, formatPct } from '../../utils/format';
@@ -44,11 +44,11 @@ function LookControls() {
 }
 
 const VIEWS: { key: ViewMode; label: string; icon: typeof IconCube }[] = [
-  { key: 'plan', label: 'Master Plan', icon: IconGrid },
+  { key: 'plan', label: 'Master plan', icon: IconGrid },
   { key: 'estate3d', label: 'Estate 3D', icon: IconCube },
   { key: '3d', label: 'Plot 3D', icon: IconCube },
-  { key: '2d', label: '2D Blueprint Grid', icon: IconGrid },
-  { key: 'heat', label: 'Area Utilization Heatmap', icon: IconHeat },
+  { key: '2d', label: '2D plan', icon: IconGrid },
+  { key: 'heat', label: 'Heatmap', icon: IconHeat },
 ];
 
 class WebGLBoundary extends Component<{ children: ReactNode; fallback: ReactNode }, { failed: boolean }> {
@@ -87,7 +87,6 @@ export function EstateCanvas() {
   const view = useEstateStore((s) => s.view);
   const setView = useEstateStore((s) => s.setView);
   const layout = useLayout();
-  const plot = usePlot();
   const presenting = useEstateStore((s) => s.presenting);
   const canvasFull = useEstateStore((s) => s.canvasFull);
   const setCanvasFull = useEstateStore((s) => s.setCanvasFull);
@@ -129,39 +128,27 @@ export function EstateCanvas() {
       </AnimatePresence>
 
       {/* view switcher */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-3 p-4">
+      <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-wrap items-start justify-between gap-2 p-3">
         <div className="glass-dark pointer-events-auto flex rounded-2xl p-1 shadow-xl">
           {VIEWS.map(({ key, label, icon: Icon }) => (
             <button key={key} onClick={() => setView(key)} className={`relative flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium ${view === key ? 'text-forest-950' : 'text-ivory/75 hover:text-ivory'}`} data-testid={`view-${key}`}>
               {view === key && <motion.span layoutId="view-pill" className="absolute inset-0 rounded-xl bg-gold-500" transition={{ type: 'spring', stiffness: 500, damping: 38 }} />}
               <Icon className="relative" width={14} height={14} />
-              <span className="relative hidden xl:inline">{label}</span>
-              <span className="relative xl:hidden">{label.split(' ')[0]}</span>
+              <span className="relative whitespace-nowrap">{label}</span>
             </button>
           ))}
         </div>
         <div className="flex-1" />
         {(view === '3d' || view === 'estate3d') && <LookControls />}
-        {(view === '2d' || view === 'heat' || view === '3d') && (
-          <div className={`glass-dark pointer-events-auto hidden rounded-2xl px-3 py-2 text-right text-[11px] leading-tight 2xl:block`}>
-            <div className="eyebrow text-gold-400">
-              {plot.label}
-              {plot.cents ? ` · ${plot.cents} cents` : ''}
-            </div>
-            <div className="num text-ivory/85">
-              {formatNum(layout.site.totalSqft)} sq.ft. on the surveyed boundary · {layout.site.edges.length} sides
-            </div>
-            <div className="num text-ivory/50">12% farm road & utility · {formatNum(layout.site.infraSqft)} sq.ft.</div>
-          </div>
-        )}
         <button
           onClick={() => void toggleFull()}
           data-testid="canvas-full"
+          aria-label={canvasFull ? 'Exit full view' : 'Full view'}
           title={canvasFull ? 'Exit full view (Esc)' : 'Show this view full screen'}
-          className="glass-dark pointer-events-auto flex shrink-0 items-center gap-1.5 rounded-2xl px-3 py-2 text-xs font-medium text-ivory/85 shadow-xl hover:text-gold-300"
+          className="glass-dark pointer-events-auto flex h-10 shrink-0 items-center gap-1.5 rounded-2xl px-3 text-xs font-medium text-ivory/85 shadow-xl hover:text-gold-300"
         >
           {canvasFull ? <IconShrink /> : <IconExpand />}
-          <span className="hidden sm:inline">{canvasFull ? 'Exit full view' : 'Full view'}</span>
+          <span className="hidden 2xl:inline">{canvasFull ? 'Exit full view' : 'Full view'}</span>
         </button>
       </div>
 

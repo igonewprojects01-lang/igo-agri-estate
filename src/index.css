@@ -29,8 +29,9 @@
     font-variant-numeric: tabular-nums lining-nums;
     font-feature-settings: 'tnum', 'lnum';
   }
+  /* Small section label: quiet sentence case, no tracked capitals */
   .eyebrow {
-    @apply text-[10px] font-semibold uppercase tracking-[0.16em];
+    @apply text-xs font-medium normal-case tracking-normal;
   }
   .seg {
     @apply inline-flex rounded-xl p-1 gap-1;

@@ -1,29 +1,88 @@
 import { motion } from 'framer-motion';
-import { useState } from 'react';
-import { PRESETS } from '../data/projectsData';
+import { useEffect, useRef, useState } from 'react';
 import { useFinance, useLayout, usePlot } from '../store/selectors';
 import { useEstateStore } from '../store/useEstateStore';
-import { formatNum } from '../utils/format';
 import { enterFullscreen, exitFullscreen, useIsFullscreen } from '../utils/fullscreen';
 import { IconDownload, IconExpand, IconSettings, IconShrink, IconSync } from './icons';
 
-function SyncChip() {
+function SyncDot() {
   const sync = useEstateStore((s) => s.sync);
   const map = {
-    seed: { dot: 'bg-slate-300', text: 'Seed data' },
+    seed: { dot: 'bg-slate-300', text: 'Using built-in data' },
     loading: { dot: 'bg-gold-400 animate-pulse', text: 'Syncing…' },
     synced: { dot: 'bg-emerald-400', text: sync.kind === 'synced' ? `Synced ${new Date(sync.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : '' },
-    error: { dot: 'bg-red-400', text: 'Sync error · seed data' },
+    error: { dot: 'bg-red-400', text: 'Sync failed · built-in data' },
   }[sync.kind];
   return (
-    <span
-      data-testid="sync-chip"
-      title={sync.kind === 'error' ? sync.message : undefined}
-      className="hidden items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-[11px] text-ivory/80 xl:inline-flex"
-    >
+    <span className="flex items-center gap-2 px-3 py-2 text-xs text-forest-900/55" data-testid="sync-chip" title={sync.kind === 'error' ? sync.message : undefined}>
       <span className={`h-1.5 w-1.5 rounded-full ${map.dot}`} />
       {map.text}
     </span>
+  );
+}
+
+/** Secondary actions, kept out of the way in one menu. */
+function MoreMenu() {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const runSync = useEstateStore((s) => s.runSync);
+  const setSettingsOpen = useEstateStore((s) => s.setSettingsOpen);
+  const isFs = useIsFullscreen();
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    window.addEventListener('mousedown', close);
+    return () => window.removeEventListener('mousedown', close);
+  }, [open]);
+
+  async function toggleFullscreen() {
+    setOpen(false);
+    if (isFs) return exitFullscreen();
+    const ok = await enterFullscreen();
+    if (!ok) useEstateStore.getState().showToast('This page blocks full screen. Press F11, or use "Full view" on the map.', 'warn');
+  }
+
+  const item = 'flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm text-forest-900 hover:bg-forest-900/[0.05]';
+  return (
+    <div className="relative" ref={ref}>
+      <button onClick={() => setOpen((v) => !v)} className="btn-ghost h-10 w-10 justify-center px-0" aria-label="More options" aria-expanded={open} data-testid="more-btn">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+          <circle cx="5" cy="12" r="1.8" />
+          <circle cx="12" cy="12" r="1.8" />
+          <circle cx="19" cy="12" r="1.8" />
+        </svg>
+      </button>
+      {open && (
+        <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} className="absolute right-0 top-12 z-50 w-64 rounded-2xl border border-forest-900/10 bg-white p-1.5 shadow-[0_20px_50px_-12px_rgba(22,29,20,0.45)]">
+          <button className={item} onClick={() => void toggleFullscreen()} data-testid="fullscreen-btn">
+            {isFs ? <IconShrink /> : <IconExpand />} {isFs ? 'Exit full screen' : 'Full screen'}
+          </button>
+          <button
+            className={item}
+            onClick={() => {
+              setOpen(false);
+              void runSync();
+            }}
+            data-testid="sync-btn"
+          >
+            <IconSync /> Sync Google Sheet
+          </button>
+          <button
+            className={item}
+            onClick={() => {
+              setOpen(false);
+              setSettingsOpen(true);
+            }}
+          >
+            <IconSettings /> Data source settings
+          </button>
+          <div className="mt-1 border-t border-forest-900/10 pt-1">
+            <SyncDot />
+          </div>
+        </motion.div>
+      )}
+    </div>
   );
 }
 
@@ -31,26 +90,10 @@ export function TopBar() {
   const plots = useEstateStore((s) => s.plots);
   const plotId = useEstateStore((s) => s.plotId);
   const setPlot = useEstateStore((s) => s.setPlot);
-  const presetId = useEstateStore((s) => s.presetId);
-  const loadPreset = useEstateStore((s) => s.loadPreset);
-  const runSync = useEstateStore((s) => s.runSync);
-  const syncing = useEstateStore((s) => s.sync.kind === 'loading');
-  const setSettingsOpen = useEstateStore((s) => s.setSettingsOpen);
   const plot = usePlot();
   const layout = useLayout();
   const finance = useFinance();
   const [pdfBusy, setPdfBusy] = useState(false);
-  const isFs = useIsFullscreen();
-
-  async function toggleFullscreen() {
-    if (isFs) return exitFullscreen();
-    const ok = await enterFullscreen();
-    if (!ok) {
-      useEstateStore
-        .getState()
-        .showToast('This page blocks full screen. Press F11, or open the app in its own browser tab. Use "Full view" on the map for a full-window view.', 'warn');
-    }
-  }
 
   async function downloadPdf() {
     setPdfBusy(true);
@@ -67,108 +110,55 @@ export function TopBar() {
   }
 
   return (
-    <header className="relative z-20 shrink-0 bg-forest-900 text-ivory shadow-[0_4px_30px_rgba(3,24,15,0.35)]">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,rgba(212,175,55,0.14),transparent_55%)]" />
-      <div className="relative flex items-center gap-4 px-5 pb-2 pt-3">
-        <button className="flex items-center gap-3 text-left" onClick={() => useEstateStore.getState().setPage('home')} title="Back to the estate home page" data-testid="home-btn">
-          <div className="h-11 w-[112px] overflow-hidden rounded-xl bg-white shadow-[0_4px_14px_rgba(212,175,55,0.35)] ring-2 ring-gold-500/70">
+    <header className="relative z-20 shrink-0 border-b border-white/10 bg-forest-950 text-ivory">
+      <div className="flex items-center gap-3 px-4 py-2.5 lg:gap-5">
+        <button className="flex shrink-0 items-center gap-3 text-left" onClick={() => useEstateStore.getState().setPage('home')} title="Back to the estate home page" data-testid="home-btn">
+          <span className="h-9 w-[88px] overflow-hidden rounded-lg bg-white ring-1 ring-gold-500/60">
             <img src={`${import.meta.env.BASE_URL}igo-logo.jpeg`} alt="IGO Group logo" className="h-full w-full object-cover" style={{ objectPosition: '50% 52%' }} />
-          </div>
-          <div className="leading-tight">
-            <div className="font-display text-lg font-bold tracking-wide">
-              IGO <span className="text-gold-500">Agri Estate</span>
-            </div>
-            <div className="text-[10px] uppercase tracking-[0.22em] text-ivory/55">Interactive Land &amp; ROI Configurator</div>
-          </div>
+          </span>
+          <span className="hidden leading-tight xl:block">
+            <span className="block font-display text-[17px] font-bold">Agri Estate planner</span>
+            <span className="block text-xs text-ivory/50">IGO Agri Techfarms</span>
+          </span>
         </button>
 
-        <div className="ml-auto flex items-center gap-2">
-          <SyncChip />
-          <button className="btn-ghost" onClick={() => void runSync()} disabled={syncing} data-testid="sync-btn">
-            <IconSync className={syncing ? 'animate-spin' : ''} />
-            <span className="hidden 2xl:inline">Sync Google Sheet</span>
-          </button>
-          <button className="btn-ghost px-2.5" onClick={() => setSettingsOpen(true)} aria-label="Data source settings" title="Data source settings">
-            <IconSettings />
-          </button>
-          <button
-            className="btn-ghost"
-            onClick={() => void toggleFullscreen()}
-            data-testid="fullscreen-btn"
-            title={isFs ? 'Exit full screen (Esc)' : 'Open the app full screen'}
-          >
-            {isFs ? <IconShrink /> : <IconExpand />}
-            <span className="hidden lg:inline">{isFs ? 'Exit full screen' : 'Full screen'}</span>
-          </button>
-          <button className="btn-ghost border-gold-500/60 text-gold-300" onClick={() => useEstateStore.getState().setPresenting(true)} data-testid="present-btn" title="Full-screen cinematic tour of the estate for investors">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M3 4h18v12H3z" />
-              <path d="M10 8l5 3-5 3z" fill="currentColor" />
-              <path d="M8 20h8M12 16v4" />
-            </svg>
-            <span className="hidden md:inline">Present</span>
-          </button>
-          <button className="btn-gold" onClick={() => void downloadPdf()} disabled={pdfBusy} data-testid="pdf-btn">
-            <IconDownload />
-            <span className="hidden whitespace-nowrap md:inline">{pdfBusy ? 'Preparing…' : 'Proposal PDF'}</span>
-          </button>
-        </div>
-      </div>
-
-      <div className="relative flex flex-wrap items-end gap-x-6 gap-y-2 px-5 pb-3">
-        <div>
-          <div className="eyebrow mb-1 text-gold-400/90">Agri Estate Plot</div>
-          <div className="seg bg-white/5 ring-1 ring-white/10">
+        <div className="min-w-0 flex-1 overflow-x-auto">
+          <div className="seg bg-white/[0.06]" role="tablist" aria-label="Choose a plot">
             {plots.map((p) => {
               const active = p.id === plotId;
               return (
-                <button key={p.id} onClick={() => setPlot(p.id)} title={p.cents ? `${p.label} · ${p.cents} cents` : p.label} className={`seg-btn ${active ? 'text-forest-950' : 'text-ivory/75 hover:text-ivory'}`} data-testid={`plot-${p.id}`}>
-                  {active && <motion.span layoutId="plot-pill" className="absolute inset-0 rounded-lg bg-gold-500" transition={{ type: 'spring', stiffness: 500, damping: 38 }} />}
+                <button
+                  key={p.id}
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setPlot(p.id)}
+                  title={p.cents ? `${p.label} · ${p.cents} cents` : p.label}
+                  className={`seg-btn px-3 py-2 text-[13px] ${active ? 'text-forest-950' : 'text-ivory/70 hover:text-ivory'}`}
+                  data-testid={`plot-${p.id}`}
+                >
+                  {active && <motion.span layoutId="plot-pill" className="absolute inset-0 rounded-lg bg-gold-400" transition={{ type: 'spring', stiffness: 500, damping: 38 }} />}
                   <span className="relative flex items-center gap-1.5">
-                    {p.color && <span className="h-2 w-2 rounded-sm ring-1 ring-white/40" style={{ background: p.color }} />}
-                    {p.number ? `P${p.number}` : p.label}
-                    {p.cents && <span className={`num text-[10px] ${active ? 'text-forest-950/70' : 'text-ivory/45'}`}>{p.cents}¢</span>}
+                    {p.number ? `Plot ${p.number}` : p.label}
+                    {p.cents && <span className={`num text-[11px] ${active ? 'text-forest-950/65' : 'text-ivory/40'}`}>{p.cents}¢</span>}
                   </span>
                 </button>
               );
             })}
           </div>
         </div>
-        <div className="pb-1.5 text-xs text-ivory/70">
-          {plot.cents && (
-            <>
-              <span className="num font-semibold text-ivory">{plot.cents} cents</span>
-              <span className="mx-2 text-ivory/30">|</span>
-            </>
-          )}
-          <span className="num font-semibold text-ivory">{formatNum(layout.site.totalSqft)}</span> sq.ft.
-          <span className="mx-2 text-ivory/30">|</span>
-          <span className="num">₹{formatNum(finance.landCost)}</span>
-          {plot.ratePerSqft && <span className="text-ivory/45"> incl. {plot.gstPct}% GST</span>}
-        </div>
 
-        <div className="min-w-0 flex-1">
-          <div className="eyebrow mb-1 whitespace-nowrap text-gold-400/90">Quick-start layouts (optional)</div>
-          <div className="seg max-w-full overflow-x-auto bg-white/5 ring-1 ring-white/10">
-            {PRESETS.map((p) => {
-              const active = p.id === presetId;
-              return (
-                <button
-                  key={p.id}
-                  onClick={() => loadPreset(p.id)}
-                  title={p.tagline}
-                  className={`seg-btn ${active ? 'text-forest-950' : 'text-ivory/75 hover:text-ivory'}`}
-                  data-testid={`preset-${p.id}`}
-                >
-                  {active && <motion.span layoutId="preset-pill" className="absolute inset-0 rounded-lg bg-ivory" transition={{ type: 'spring', stiffness: 500, damping: 38 }} />}
-                  <span className="relative">{p.name}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-        <div className="hidden pb-1.5 text-right text-xs text-ivory/60 2xl:block">
-          Total investment <span className="num ml-1 font-semibold text-gold-400">₹{formatNum(finance.totalInvestment)}</span>
+        <div className="flex shrink-0 items-center gap-2">
+          <button className="btn-ghost h-10" onClick={() => useEstateStore.getState().setPresenting(true)} data-testid="present-btn" title="Full-screen tour of the estate for investors">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+              <path d="M8 5v14l11-7z" />
+            </svg>
+            <span className="hidden md:inline">Present</span>
+          </button>
+          <button className="btn-gold h-10" onClick={() => void downloadPdf()} disabled={pdfBusy} data-testid="pdf-btn">
+            <IconDownload />
+            <span className="hidden whitespace-nowrap md:inline">{pdfBusy ? 'Preparing…' : 'Proposal PDF'}</span>
+          </button>
+          <MoreMenu />
         </div>
       </div>
     </header>
