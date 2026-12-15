@@ -1,5 +1,5 @@
-import { create } from 'zustand';
-import { DEFAULT_PLOT_ID, DEFAULT_PRESET_ID, PRESETS, SEED_PLOTS, SEED_PROJECTS } from '../data/projectsData';
+﻿import { create } from 'zustand';
+import { DEFAULT_PLOT_ID, PRESETS, SEED_PLOTS, SEED_PROJECTS } from '../data/projectsData';
 import { fitSelections, fits, fitsOnEmpty, makeRoomFor } from '../engine/packing';
 import { syncFromSheet } from '../services/sheetSync';
 import type { Plot, Project, Scenario, Selections, ShareModel, SyncStatus, ViewMode } from '../types';
@@ -78,33 +78,22 @@ function presetSelections(plot: Plot, projects: Project[], presetId: string) {
 
 type Plans = Record<string, { presetId: string; selections: Selections }>;
 
-function initialPlans(plots: Plot[], projects: Project[]): Plans {
+/** Every plot starts as bare land: the customer chooses the projects. */
+const EMPTY_PRESET_ID = 'custom';
+
+function initialPlans(plots: Plot[]): Plans {
   const plans: Plans = {};
-  for (const p of plots) {
-    const presetId = PLOT_DEFAULT_PRESET[p.id] ?? DEFAULT_PRESET_ID;
-    plans[p.id] = { presetId, selections: presetSelections(p, projects, presetId).selections };
-  }
+  for (const p of plots) plans[p.id] = { presetId: EMPTY_PRESET_ID, selections: {} };
   return plans;
 }
 
-/** Starting mix per plot so the master plan opens fully planned. */
-const PLOT_DEFAULT_PRESET: Record<string, string> = {
-  plot1: 'integrated',
-  plot2: 'flowers',
-  plot3: 'flowers',
-  plot4: 'vegetables',
-  plot5: 'vegetables',
-  plot6: 'vegetables',
-  plot7: 'integrated',
-};
-
 function skippedMessage(projects: Project[], skipped: { projectId: string; count: number }[]) {
-  const names = skipped.map((s) => `${s.count}× ${projects.find((p) => p.id === s.projectId)?.name ?? s.projectId}`);
-  return `Insufficient land area — skipped ${names.join(', ')}`;
+  const names = skipped.map((s) => `${s.count}Ã— ${projects.find((p) => p.id === s.projectId)?.name ?? s.projectId}`);
+  return `Insufficient land area â€” skipped ${names.join(', ')}`;
 }
 
 const initialPlot = getPlot(SEED_PLOTS, DEFAULT_PLOT_ID);
-const initialPlanMap = initialPlans(SEED_PLOTS, SEED_PROJECTS);
+const initialPlanMap = initialPlans(SEED_PLOTS);
 const initial = initialPlanMap[initialPlot.id];
 
 let toastSeq = 0;
@@ -138,7 +127,7 @@ export const useEstateStore = create<EstateState>()((set, get) => ({
     const plot = getPlot(plots, id);
     // Each plot keeps its own plan; switching plots saves the current one.
     const saved = { ...plans, [plotId]: { presetId, selections } };
-    const target = saved[plot.id] ?? { presetId: DEFAULT_PRESET_ID, selections: presetSelections(plot, projects, DEFAULT_PRESET_ID).selections };
+    const target = saved[plot.id] ?? { presetId: EMPTY_PRESET_ID, selections: {} };
     const res = fitSelections(plot, projects, Object.entries(target.selections));
     set({ plotId: plot.id, presetId: target.presetId, selections: res.selections, plans: saved, selectedKey: null, highlightProjectId: null });
   },
@@ -157,8 +146,8 @@ export const useEstateStore = create<EstateState>()((set, get) => ({
     if (!fits(plot, projects, next)) {
       get().showToast(
         fitsOnEmpty(plot, projects, projectId)
-          ? 'This plot is already full — use “Make room & add” or remove a crop module first'
-          : 'Insufficient land area: this unit is larger than the plot’s usable area',
+          ? 'This plot is already full â€” use â€œMake room & addâ€ or remove a crop module first'
+          : 'Insufficient land area: this unit is larger than the plotâ€™s usable area',
         'warn',
       );
       return;
@@ -175,8 +164,8 @@ export const useEstateStore = create<EstateState>()((set, get) => ({
       return;
     }
     set({ selections: res.selections, presetId: 'custom', highlightProjectId: projectId, selectedKey: null });
-    const removed = Object.entries(res.removed).map(([id, n]) => `${n}× ${name(id)}`);
-    get().showToast(`Added ${name(projectId)}${removed.length ? ` — made room by removing ${removed.join(', ')}` : ''}`, 'success');
+    const removed = Object.entries(res.removed).map(([id, n]) => `${n}Ã— ${name(id)}`);
+    get().showToast(`Added ${name(projectId)}${removed.length ? ` â€” made room by removing ${removed.join(', ')}` : ''}`, 'success');
   },
 
   removeUnit: (projectId) => {
@@ -223,7 +212,7 @@ export const useEstateStore = create<EstateState>()((set, get) => ({
       const res = fitSelections(plot, projects, Object.entries(selections));
       set({ projects, plots, plotId: plot.id, selections: res.selections, sync: { kind: 'synced', at: Date.now(), projects: projects.length, plots: plots.length } });
       get().showToast(
-        `Synced ${projects.length} projects & ${plots.length} plots from Google Sheet${warnings.length ? ` · ${warnings.join('; ')}` : ''}`,
+        `Synced ${projects.length} projects & ${plots.length} plots from Google Sheet${warnings.length ? ` Â· ${warnings.join('; ')}` : ''}`,
         warnings.length ? 'warn' : 'success',
       );
     } catch (e) {
@@ -232,7 +221,7 @@ export const useEstateStore = create<EstateState>()((set, get) => ({
       const { plotId, selections } = get();
       const plot = getPlot(SEED_PLOTS, plotId);
       set({ plotId: plot.id, selections: fitSelections(plot, SEED_PROJECTS, Object.entries(selections)).selections });
-      get().showToast(`Sheet sync failed — using built-in seed data. ${message}`, 'error');
+      get().showToast(`Sheet sync failed â€” using built-in seed data. ${message}`, 'error');
     }
   },
 }));
