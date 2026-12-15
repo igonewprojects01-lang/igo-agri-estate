@@ -1,12 +1,13 @@
 import { motion } from 'framer-motion';
 import { useMemo, useState } from 'react';
-import { ESTATE_TOTAL_CENTS, ESTATE_TOTAL_SQFT, PLAN_BOREWELL, PLAN_ENTRY, PLAN_ROADS, PLAN_VIEWBOX, plotCommercials } from '../../data/estatePlan';
+import { ESTATE_BOREWELL, ESTATE_BOUNDS, ESTATE_ENTRY, ESTATE_ROADS, ESTATE_TOTAL_CENTS, ESTATE_TOTAL_SQFT, plotCommercials } from '../../data/estatePlan';
 import { computeFinance } from '../../engine/finance';
 import { useEstateStore } from '../../store/useEstateStore';
 import type { Plot } from '../../types';
 import { formatINRShort, formatNum } from '../../utils/format';
 
-const pts = (poly: [number, number][]) => poly.map(([x, y]) => `${x},${y}`).join(' ');
+/** Plan metres (y north) → SVG (y down) */
+const pts = (poly: [number, number][]) => poly.map(([x, y]) => `${x},${-y}`).join(' ');
 
 function centroid(poly: [number, number][]): [number, number] {
   let a = 0;
@@ -56,7 +57,8 @@ export function MasterPlan() {
     return <div className="grid h-full place-items-center text-sm text-ivory/70">The synced plots have no master-plan geometry.</div>;
   }
 
-  const vb = PLAN_VIEWBOX;
+  const pad = 6;
+  const vb = { x: ESTATE_BOUNDS.minX - pad, y: -ESTATE_BOUNDS.maxY - pad, w: ESTATE_BOUNDS.maxX - ESTATE_BOUNDS.minX + pad * 2, h: ESTATE_BOUNDS.maxY - ESTATE_BOUNDS.minY + pad * 2 };
   return (
     <div className="absolute inset-0 overflow-auto bg-[#22301f] pb-28 pt-20 text-ivory" data-testid="master-plan">
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(184,147,90,0.16),transparent_60%)]" />
@@ -75,18 +77,19 @@ export function MasterPlan() {
         <div className="rounded-2xl border border-[#C9A878]/30 bg-[#F4EFE3] p-2 shadow-2xl">
           <svg viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`} className="h-auto w-full" role="img" aria-label="Agri Estate master plan">
             <defs>
-              <pattern id="mp-grid" width="19.6" height="19.6" patternUnits="userSpaceOnUse">
-                <path d="M19.6 0H0V19.6" fill="none" stroke="#2F3A2B" strokeOpacity="0.06" strokeWidth="0.6" />
+              <pattern id="mp-grid" width="5" height="5" patternUnits="userSpaceOnUse">
+                <path d="M5 0H0V5" fill="none" stroke="#2F3A2B" strokeOpacity="0.06" strokeWidth="0.15" />
               </pattern>
             </defs>
             <rect x={vb.x} y={vb.y} width={vb.w} height={vb.h} fill="url(#mp-grid)" />
-            {PLAN_ROADS.map((r, i) => (
-              <polygon key={i} points={pts(r)} fill="#9C9584" stroke="#6E6757" strokeWidth={0.6} />
+            {ESTATE_ROADS.map((r, i) => (
+              <polygon key={i} points={pts(r)} fill="#9C9584" stroke="#6E6757" strokeWidth={0.15} />
             ))}
             {mapped.map((p) => {
               const active = p.id === plotId;
               const isHover = hover === p.id;
-              const [cx, cy] = centroid(p.polygon);
+              const [cx, cyN] = centroid(p.polygon);
+              const cy = -cyN;
               const row = rows.find((r) => r.plot.id === p.id)!;
               return (
                 <g
@@ -106,33 +109,53 @@ export function MasterPlan() {
                     fill={p.color}
                     fillOpacity={active ? 0.95 : isHover ? 0.85 : 0.7}
                     stroke={active ? '#B8935A' : '#2F3A2B'}
-                    strokeWidth={active ? 4 : 1.2}
+                    strokeWidth={active ? 1 : 0.3}
                     strokeLinejoin="round"
                   />
-                  <circle cx={cx} cy={cy - 10} r={11} fill="#FFFDF6" stroke="#2F3A2B" strokeWidth={1.2} />
-                  <text x={cx} y={cy - 6} textAnchor="middle" fontSize={12} fontWeight={700} fill="#2F3A2B" fontFamily="Playfair Display, serif">
+                  {/* surveyed edge lengths */}
+                  {p.polygon.map((a, i) => {
+                    const b = p.polygon[(i + 1) % p.polygon.length];
+                    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+                    if (len < 4) return null;
+                    const mx = (a[0] + b[0]) / 2;
+                    const my = -(a[1] + b[1]) / 2;
+                    // nudge the label towards the plot centre so it sits inside the plot
+                    const k = 2.2 / Math.hypot(cx - mx, cy - my || 1e-6);
+                    let ang = (Math.atan2(-(b[1] - a[1]), b[0] - a[0]) * 180) / Math.PI;
+                    if (ang > 90) ang -= 180;
+                    if (ang < -90) ang += 180;
+                    const tx = mx + (cx - mx) * k;
+                    const ty = my + (cy - my) * k;
+                    return (
+                      <text key={i} x={tx} y={ty} fontSize={1.9} fill="#2F3A2B" fillOpacity={0.85} textAnchor="middle" dominantBaseline="middle" transform={`rotate(${ang} ${tx} ${ty})`} className="num">
+                        {len.toFixed(2)} m
+                      </text>
+                    );
+                  })}
+                  <circle cx={cx} cy={cy - 2.8} r={3.1} fill="#FFFDF6" stroke="#2F3A2B" strokeWidth={0.3} />
+                  <text x={cx} y={cy - 1.7} textAnchor="middle" fontSize={3.2} fontWeight={700} fill="#2F3A2B" fontFamily="Playfair Display, serif">
                     {p.number}
                   </text>
-                  <text x={cx} y={cy + 12} textAnchor="middle" fontSize={9.5} fontWeight={600} fill="#FFFDF6" style={{ paintOrder: 'stroke' }} stroke="#2F3A2B" strokeWidth={2.2}>
+                  <text x={cx} y={cy + 3} textAnchor="middle" fontSize={2.5} fontWeight={600} fill="#FFFDF6" style={{ paintOrder: 'stroke' }} stroke="#2F3A2B" strokeWidth={0.55}>
                     {p.cents} cents
                   </text>
-                  <text x={cx} y={cy + 24} textAnchor="middle" fontSize={8.5} fill="#FFFDF6" style={{ paintOrder: 'stroke' }} stroke="#2F3A2B" strokeWidth={2}>
+                  <text x={cx} y={cy + 6} textAnchor="middle" fontSize={2.1} fill="#FFFDF6" style={{ paintOrder: 'stroke' }} stroke="#2F3A2B" strokeWidth={0.5}>
                     {row.units ? `${row.units} units · ${row.kinds} crops` : 'bare land'}
                   </text>
                 </g>
               );
             })}
             <g>
-              <circle cx={PLAN_BOREWELL[0]} cy={PLAN_BOREWELL[1]} r={5} fill="#1B4F8A" stroke="#fff" strokeWidth={1.2} />
-              <text x={PLAN_BOREWELL[0] + 9} y={PLAN_BOREWELL[1] + 3} fontSize={8} fill="#1B4F8A" fontWeight={600}>
+              <circle cx={ESTATE_BOREWELL[0]} cy={-ESTATE_BOREWELL[1]} r={1.2} fill="#1B4F8A" stroke="#fff" strokeWidth={0.3} />
+              <text x={ESTATE_BOREWELL[0] + 2} y={-ESTATE_BOREWELL[1] + 0.8} fontSize={2} fill="#1B4F8A" fontWeight={600}>
                 Borewell
               </text>
             </g>
-            <text x={PLAN_ENTRY[0]} y={PLAN_ENTRY[1] + 18} fontSize={9} fill="#4A4436" fontWeight={600} textAnchor="middle">
-              Internal road · entry →
+            <text x={ESTATE_ENTRY.at[0]} y={-ESTATE_ENTRY.at[1] + 4} fontSize={2.3} fill="#4A4436" fontWeight={700} textAnchor="middle">
+              ▲ Estate entry
             </text>
-            <text x={vb.x + 12} y={vb.y + vb.h - 10} fontSize={8} fill="#4A4436" opacity={0.75}>
-              Schematic traced from the Agri Estate layout drawing (dimensions read as metres). Not to survey scale.
+            <text x={vb.x + 3} y={vb.y + vb.h - 2.5} fontSize={2} fill="#4A4436" opacity={0.75}>
+              Plot boundaries rebuilt from the dimensions on the Agri Estate layout drawing (read as metres). North is up.
             </text>
           </svg>
         </div>

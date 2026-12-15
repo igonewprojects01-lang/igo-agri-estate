@@ -74,14 +74,22 @@ export function TopBar() {
           <SyncChip />
           <button className="btn-ghost" onClick={() => void runSync()} disabled={syncing} data-testid="sync-btn">
             <IconSync className={syncing ? 'animate-spin' : ''} />
-            <span className="hidden md:inline">Sync Google Sheet</span>
+            <span className="hidden 2xl:inline">Sync Google Sheet</span>
           </button>
           <button className="btn-ghost px-2.5" onClick={() => setSettingsOpen(true)} aria-label="Data source settings" title="Data source settings">
             <IconSettings />
           </button>
+          <button className="btn-ghost border-gold-500/60 text-gold-300" onClick={() => useEstateStore.getState().setPresenting(true)} data-testid="present-btn" title="Full-screen cinematic tour of the estate for investors">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M3 4h18v12H3z" />
+              <path d="M10 8l5 3-5 3z" fill="currentColor" />
+              <path d="M8 20h8M12 16v4" />
+            </svg>
+            <span className="hidden md:inline">Present</span>
+          </button>
           <button className="btn-gold" onClick={() => void downloadPdf()} disabled={pdfBusy} data-testid="pdf-btn">
             <IconDownload />
-            <span className="hidden md:inline">{pdfBusy ? 'Preparing…' : 'Download Investor Proposal'}</span>
+            <span className="hidden whitespace-nowrap md:inline">{pdfBusy ? 'Preparing…' : 'Proposal PDF'}</span>
           </button>
         </div>
       </div>

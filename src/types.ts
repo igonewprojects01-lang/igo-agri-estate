@@ -11,15 +11,29 @@ export interface Plot {
   /** Agri Estate master-plan plot details (from the quotation & layout drawing) */
   number?: number;
   cents?: number;
+  /** Quoted area (drives the price) */
   sqft?: number;
-  /** Equivalent rectangle used for planning, ft (widthFt = road frontage) */
+  /** Area of the surveyed polygon from the layout drawing */
+  drawingSqft?: number;
+  /** Rectangle used when a plot has no polygon, ft (widthFt = road frontage) */
   widthFt?: number;
   depthFt?: number;
   ratePerSqft?: number;
   gstPct?: number;
   color?: string;
-  /** Polygon on the master-plan drawing, drawing units */
+  /** Exact plot boundary, metres (x east, y north) */
   polygon?: [number, number][];
+  /** Planning frame on the road frontage */
+  frame?: PlotFrame;
+}
+
+export interface PlotFrame {
+  /** metres */
+  origin: [number, number];
+  /** unit vector along the frontage */
+  ux: [number, number];
+  /** unit vector into the plot */
+  uy: [number, number];
 }
 
 export interface Project {
@@ -72,7 +86,7 @@ export interface Preset {
 
 export type Scenario = 'conservative' | 'base' | 'optimistic';
 export type ShareModel = 'self' | 'igo80' | 'igo70';
-export type ViewMode = 'plan' | '3d' | '2d' | 'heat';
+export type ViewMode = 'plan' | 'estate3d' | '3d' | '2d' | 'heat';
 
 /** projectId -> quantity, insertion order = placement priority */
 export type Selections = Record<string, number>;
@@ -103,6 +117,18 @@ export interface SiteGeometry {
   buildable: Rect;
   setbackFt: number;
   aisleFt: number;
+  /** Exact plot boundary in plan coordinates (ft, y = 0 at the frontage) */
+  polygon: [number, number][];
+  /** Farm-road / utility strip along the frontage (12% of the area) */
+  infraPolygon: [number, number][];
+  /** Boundary edges with their surveyed lengths, for dimension labels */
+  edges: { a: [number, number]; b: [number, number]; lengthFt: number; front: boolean }[];
+  /** Gate on the frontage (plan coordinates, ft) */
+  gate: [number, number];
+  /** Direction of north in plan coordinates (unit vector) */
+  north: [number, number];
+  /** Plan ft → estate metres: m = origin + (x + shift[0])/3.28·ux + (y + shift[1])/3.28·uy */
+  frame?: PlotFrame & { shift: [number, number] };
 }
 
 export interface LayoutResult {

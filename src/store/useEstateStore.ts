@@ -27,6 +27,13 @@ interface EstateState {
   drawerProjectId: string | null;
   settingsOpen: boolean;
   toast: Toast | null;
+  /** 3D look */
+  timeOfDay: 'morning' | 'noon' | 'golden';
+  quality: 'cinematic' | 'balanced';
+  presenting: boolean;
+  setTimeOfDay: (t: 'morning' | 'noon' | 'golden') => void;
+  setQuality: (q: 'cinematic' | 'balanced') => void;
+  setPresenting: (p: boolean) => void;
 
   setPlot: (id: string) => void;
   loadPreset: (id: string) => void;
@@ -119,6 +126,12 @@ export const useEstateStore = create<EstateState>()((set, get) => ({
   drawerProjectId: null,
   settingsOpen: false,
   toast: null,
+  timeOfDay: 'morning',
+  quality: 'cinematic',
+  presenting: false,
+  setTimeOfDay: (timeOfDay) => set({ timeOfDay }),
+  setQuality: (quality) => set({ quality }),
+  setPresenting: (presenting) => set({ presenting, selectedKey: null }),
 
   setPlot: (id) => {
     const { plots, projects, selections, presetId, plotId, plans } = get();

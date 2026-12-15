@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { Presentation } from './components/Presentation';
 import { TopBar } from './components/TopBar';
 import { EstateCanvas } from './components/canvas/EstateCanvas';
 import { RightPane } from './components/panel/RightPane';
@@ -27,6 +28,7 @@ export default function App() {
           <RightPane />
         </aside>
       </main>
+      <Presentation />
       <RoiDrawer />
       <SettingsModal />
       <ToastHost />

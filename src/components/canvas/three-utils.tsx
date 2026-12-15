@@ -85,6 +85,59 @@ export function noiseTexture(key: string, base: string, spots: string[], density
   return t;
 }
 
+/**
+ * Procedural normal map from value noise — gives soil, grass, gravel and concrete
+ * real surface relief under the sun instead of flat colour.
+ */
+export function noiseNormal(key: string, scale = 2.2, size = 256) {
+  const ck = `n:${key}`;
+  const cached = texCache.get(ck);
+  if (cached) return cached;
+  const r = rng(hashStr(ck));
+  const h = new Float32Array(size * size);
+  // a few octaves of random bumps, tileable by wrapping indices
+  for (let o = 0, amp = 1, cells = 8; o < 4; o++, amp *= 0.5, cells *= 2) {
+    const grid = new Float32Array(cells * cells).map(() => r());
+    for (let y = 0; y < size; y++)
+      for (let x = 0; x < size; x++) {
+        const gx = (x / size) * cells;
+        const gy = (y / size) * cells;
+        const x0 = Math.floor(gx);
+        const y0 = Math.floor(gy);
+        const fx = gx - x0;
+        const fy = gy - y0;
+        const ux = fx * fx * (3 - 2 * fx);
+        const uy = fy * fy * (3 - 2 * fy);
+        const at = (i: number, j: number) => grid[((j + cells) % cells) * cells + ((i + cells) % cells)];
+        const v = at(x0, y0) * (1 - ux) * (1 - uy) + at(x0 + 1, y0) * ux * (1 - uy) + at(x0, y0 + 1) * (1 - ux) * uy + at(x0 + 1, y0 + 1) * ux * uy;
+        h[y * size + x] += v * amp;
+      }
+  }
+  for (let i = 0; i < h.length; i++) h[i] += (r() - 0.5) * 0.18; // fine grain
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d')!;
+  const img = g.createImageData(size, size);
+  const H = (x: number, y: number) => h[((y + size) % size) * size + ((x + size) % size)];
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      const dx = (H(x + 1, y) - H(x - 1, y)) * scale;
+      const dy = (H(x, y + 1) - H(x, y - 1)) * scale;
+      const l = Math.hypot(dx, dy, 1);
+      const i = (y * size + x) * 4;
+      img.data[i] = ((-dx / l) * 0.5 + 0.5) * 255;
+      img.data[i + 1] = ((-dy / l) * 0.5 + 0.5) * 255;
+      img.data[i + 2] = ((1 / l) * 0.5 + 0.5) * 255;
+      img.data[i + 3] = 255;
+    }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 8;
+  texCache.set(ck, t);
+  return t;
+}
+
 export function useRepeatedTexture(tex: THREE.Texture, rx: number, ry: number) {
   return useMemo(() => {
     const t = tex.clone();

@@ -10,10 +10,42 @@ import { MasterPlan } from './MasterPlan';
 import { HEAT_GRADIENT, Plan2D } from './Plan2D';
 
 const Scene3D = lazy(() => import('./Scene3D'));
+const Estate3D = lazy(() => import('./Estate3D'));
+
+function LookControls() {
+  const time = useEstateStore((s) => s.timeOfDay);
+  const setTime = useEstateStore((s) => s.setTimeOfDay);
+  const quality = useEstateStore((s) => s.quality);
+  const setQuality = useEstateStore((s) => s.setQuality);
+  const opts: { k: 'morning' | 'noon' | 'golden'; l: string }[] = [
+    { k: 'morning', l: 'Morning' },
+    { k: 'noon', l: 'Midday' },
+    { k: 'golden', l: 'Golden hour' },
+  ];
+  return (
+    <div className="glass-dark pointer-events-auto flex items-center gap-1 rounded-2xl p-1 text-[11px] shadow-xl">
+      {opts.map((o) => (
+        <button key={o.k} onClick={() => setTime(o.k)} data-testid={`tod-${o.k}`} className={`rounded-xl px-2.5 py-1 font-medium ${time === o.k ? 'bg-gold-500 text-forest-950' : 'text-ivory/75 hover:text-ivory'}`}>
+          {o.l}
+        </button>
+      ))}
+      <span className="mx-1 h-4 w-px bg-white/15" />
+      <button
+        onClick={() => setQuality(quality === 'cinematic' ? 'balanced' : 'cinematic')}
+        data-testid="quality"
+        title="Cinematic adds ambient occlusion, soft shadows, bloom and film tone mapping. Balanced is lighter on older laptops."
+        className={`rounded-xl px-2.5 py-1 font-medium ${quality === 'cinematic' ? 'bg-ivory text-forest-950' : 'text-ivory/75 hover:text-ivory'}`}
+      >
+        {quality === 'cinematic' ? 'Cinematic' : 'Balanced'}
+      </button>
+    </div>
+  );
+}
 
 const VIEWS: { key: ViewMode; label: string; icon: typeof IconCube }[] = [
-  { key: 'plan', label: 'Estate Master Plan', icon: IconGrid },
-  { key: '3d', label: '3D Plot Model', icon: IconCube },
+  { key: 'plan', label: 'Master Plan', icon: IconGrid },
+  { key: 'estate3d', label: 'Estate 3D', icon: IconCube },
+  { key: '3d', label: 'Plot 3D', icon: IconCube },
   { key: '2d', label: '2D Blueprint Grid', icon: IconGrid },
   { key: 'heat', label: 'Area Utilization Heatmap', icon: IconHeat },
 ];
@@ -55,14 +87,21 @@ export function EstateCanvas() {
   const setView = useEstateStore((s) => s.setView);
   const layout = useLayout();
   const plot = usePlot();
+  const presenting = useEstateStore((s) => s.presenting);
   const util = layout.utilizationPct;
 
   return (
     <div className="absolute inset-0 overflow-hidden bg-forest-950">
       <AnimatePresence initial={false}>
         <motion.div key={view} className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.25 }}>
-          {view === 'plan' ? (
+          {presenting ? null : view === 'plan' ? (
             <MasterPlan />
+          ) : view === 'estate3d' ? (
+            <WebGLBoundary fallback={<MasterPlan />}>
+              <Suspense fallback={<Loading />}>
+                <Estate3D />
+              </Suspense>
+            </WebGLBoundary>
           ) : view === '3d' ? (
             <WebGLBoundary fallback={<Plan2D mode="blueprint" />}>
               <Suspense fallback={<Loading />}>
@@ -87,14 +126,15 @@ export function EstateCanvas() {
             </button>
           ))}
         </div>
-        {view !== 'plan' && (
-          <div className="glass-dark pointer-events-auto hidden rounded-2xl px-3 py-2 text-right text-[11px] leading-tight md:block">
+        {(view === '3d' || view === 'estate3d') && <LookControls />}
+        {(view === '2d' || view === 'heat' || view === '3d') && (
+          <div className="glass-dark pointer-events-auto hidden rounded-2xl px-3 py-2 text-right text-[11px] leading-tight 2xl:block">
             <div className="eyebrow text-gold-400">
               {plot.label}
               {plot.cents ? ` · ${plot.cents} cents` : ''}
             </div>
             <div className="num text-ivory/85">
-              {formatNum(layout.site.widthFt)} × {formatNum(layout.site.depthFt)} ft (equiv.)
+              {formatNum(layout.site.totalSqft)} sq.ft. on the surveyed boundary · {layout.site.edges.length} sides
             </div>
             <div className="num text-ivory/50">12% farm road & utility · {formatNum(layout.site.infraSqft)} sq.ft.</div>
           </div>

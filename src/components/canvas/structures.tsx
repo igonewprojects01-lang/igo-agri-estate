@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
 import * as THREE from 'three';
 import type { ModelKey } from '../../types';
-import { Instanced, mat, rng, soilTex, concreteTex, useRepeatedTexture } from './three-utils';
+import { InstancedX, bushGeo, cactusGeo, crownGeo, goatGeo, trunkGeo, windMaterial } from './realism';
+import { Instanced, concreteTex, mat, noiseNormal, rng, soilTex, useRepeatedTexture } from './three-utils';
 
 /**
  * Procedural structures. Each draws inside a footprint of w (X) × d (Z) scene units,
@@ -16,12 +17,27 @@ interface SP {
 
 function Ground({ w, d, color, tex }: { w: number; d: number; color?: string; tex?: THREE.Texture }) {
   const t = useRepeatedTexture(tex ?? soilTex(), Math.max(1, w / 3), Math.max(1, d / 3));
+  const n = useRepeatedTexture(noiseNormal(tex ? 'concrete' : 'soil', 2.6), Math.max(1, w / 1.5), Math.max(1, d / 1.5));
   return (
     <mesh rotation-x={-Math.PI / 2} position-y={0.012} receiveShadow>
       <planeGeometry args={[w, d]} />
-      <meshStandardMaterial map={t} color={color ?? '#ffffff'} roughness={1} />
+      <meshStandardMaterial map={t} normalMap={n} normalScale={new THREE.Vector2(0.9, 0.9)} color={color ?? '#ffffff'} roughness={1} />
     </mesh>
   );
+}
+
+/** Shared realistic materials for plants (wind-swayed, per-instance colours). */
+const PLANT = {
+  leaf: windMaterial({ color: '#ffffff', roughness: 0.78 }, { amp: 0.06, hScale: 3, freq: 1.8 }),
+  crown: windMaterial({ color: '#ffffff', roughness: 0.82 }, { amp: 0.04, hScale: 1.2, freq: 1.2 }),
+  cactus: windMaterial({ color: '#ffffff', roughness: 0.6 }, { amp: 0.015, hScale: 2, freq: 1 }),
+  bloom: new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.55 }),
+  goat: new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.92 }),
+  bark: new THREE.MeshStandardMaterial({ color: '#5E4630', roughness: 0.95 }),
+};
+
+function jitter(base: string, r: () => number, l = 0.08, h = 0.02) {
+  return new THREE.Color(base).offsetHSL((r() - 0.5) * h, (r() - 0.5) * 0.1, (r() - 0.5) * l);
 }
 
 function Posts({ w, d, h, every, color = '#8C9196', r = 0.035 }: { w: number; d: number; h: number; every: number; color?: string; r?: number }) {
@@ -62,16 +78,17 @@ export function GoatShed({ w, d, seed }: SP) {
   const goats = useMemo(() => {
     const r = rng(seed);
     const bodies: THREE.Matrix4[] = [];
-    const heads: THREE.Matrix4[] = [];
-    const n = Math.max(4, Math.round(w * padD * 0.35));
+    const colors: THREE.Color[] = [];
+    const coats = ['#F3EFE6', '#EDE6D8', '#8B5A3C', '#2B2522', '#C49A6C', '#F6F2EA', '#5C3B28'];
+    const n = Math.max(5, Math.round(w * padD * 0.45));
     for (let i = 0; i < n; i++) {
       const x = (r() - 0.5) * (w - 0.6);
       const z = padZ + (r() - 0.5) * (padD - 0.4);
-      const ry = r() * Math.PI * 2;
-      bodies.push(mat(x, 0.11, z, 1, 1, 1, ry));
-      heads.push(mat(x + Math.cos(ry) * 0.1, 0.17, z - Math.sin(ry) * 0.1, 1, 1, 1, ry));
+      const s = 0.85 + r() * 0.35;
+      bodies.push(mat(x, 0, z, s, s, s, r() * Math.PI * 2));
+      colors.push(jitter(coats[Math.floor(r() * coats.length)], r, 0.06));
     }
-    return { bodies, heads };
+    return { bodies, colors };
   }, [seed, w, padD, padZ]);
 
   const slats = useMemo(() => {
@@ -150,14 +167,7 @@ export function GoatShed({ w, d, seed }: SP) {
         )}
       </group>
       {/* goats */}
-      <Instanced matrices={goats.bodies}>
-        <boxGeometry args={[0.2, 0.1, 0.08]} />
-        <meshStandardMaterial color="#F1ECE2" roughness={0.9} />
-      </Instanced>
-      <Instanced matrices={goats.heads}>
-        <boxGeometry args={[0.07, 0.07, 0.06]} />
-        <meshStandardMaterial color="#6B4A33" roughness={0.9} />
-      </Instanced>
+      <InstancedX matrices={goats.bodies} colors={goats.colors} geometry={goatGeo()} material={PLANT.goat} />
       {/* feed store */}
       <mesh position={[-w / 2 + 0.45, 0.35, padZ]} castShadow>
         <boxGeometry args={[0.7, 0.7, 0.6]} />
@@ -168,7 +178,9 @@ export function GoatShed({ w, d, seed }: SP) {
 }
 
 /* ───────────── Polyhouse: gutter-connected multi-span ───────────── */
-export function Polyhouse({ w, d, accent }: SP) {
+const bloomGeo = new THREE.IcosahedronGeometry(0.028, 1);
+
+export function Polyhouse({ w, d, accent, seed }: SP) {
   const spans = Math.max(1, Math.round(d / 2.6));
   const sw = d / spans;
   const gutter = 1.35;
@@ -200,31 +212,43 @@ export function Polyhouse({ w, d, accent }: SP) {
   }, [sw]);
 
   const beds = useMemo(() => {
+    const r = rng(seed);
     const out: THREE.Matrix4[] = [];
+    const plants: THREE.Matrix4[] = [];
+    const plantCol: THREE.Color[] = [];
     const flowers: THREE.Matrix4[] = [];
+    const flowerCol: THREE.Color[] = [];
     const n = Math.max(2, Math.floor(d / 0.45));
+    const k = Math.max(3, Math.floor((w * 0.88) / 0.16));
     for (let i = 0; i < n; i++) {
       const z = -d / 2 + 0.3 + (i * (d - 0.6)) / Math.max(1, n - 1);
-      out.push(mat(0, 0.12, z, 1, 1, 1));
-      flowers.push(mat(0, 0.27, z, 1, 1, 1));
+      out.push(mat(0, 0.06, z, 1, 1, 1));
+      for (let j = 0; j < k; j++) {
+        const x = -w * 0.44 + (j * w * 0.88) / (k - 1) + (r() - 0.5) * 0.04;
+        const s = 0.16 + r() * 0.06;
+        plants.push(mat(x, 0.11, z + (r() - 0.5) * 0.08, s, s * (0.9 + r() * 0.4), s, r() * 6));
+        plantCol.push(jitter('#3F7A33', r, 0.1));
+        if (r() > 0.25) {
+          flowers.push(mat(x + (r() - 0.5) * 0.05, 0.26 + r() * 0.05, z + (r() - 0.5) * 0.08, 1, 1, 1));
+          flowerCol.push(jitter(accent, r, 0.12, 0.03));
+        }
+      }
     }
-    return { out, flowers };
-  }, [d]);
+    return { out, plants, plantCol, flowers, flowerCol };
+  }, [d, w, seed, accent]);
 
   return (
     <group>
       <Ground w={w} d={d} color="#B8A58A" />
       <Instanced matrices={beds.out}>
-        <boxGeometry args={[w * 0.9, 0.2, 0.24]} />
-        <meshStandardMaterial color="#3E7B35" roughness={0.9} />
+        <boxGeometry args={[w * 0.9, 0.12, 0.26]} />
+        <meshStandardMaterial color="#6B4E36" roughness={1} />
       </Instanced>
-      <Instanced matrices={beds.flowers} castShadow={false}>
-        <boxGeometry args={[w * 0.88, 0.07, 0.18]} />
-        <meshStandardMaterial color={accent} roughness={0.8} />
-      </Instanced>
+      <InstancedX matrices={beds.plants} colors={beds.plantCol} geometry={bushGeo()} material={PLANT.leaf} />
+      <InstancedX matrices={beds.flowers} colors={beds.flowerCol} geometry={bloomGeo} material={PLANT.bloom} castShadow={false} />
       {Array.from({ length: spans }, (_, k) => (
         <mesh key={k} geometry={profile} position={[-w / 2, 0, -d / 2 + sw * (k + 0.5)]} rotation-y={Math.PI / 2}>
-          <meshPhysicalMaterial color="#F4FAFB" transparent opacity={0.32} roughness={0.15} metalness={0} side={THREE.DoubleSide} depthWrite={false} />
+          <meshPhysicalMaterial color="#F7FBFC" transparent opacity={0.26} roughness={0.08} clearcoat={1} clearcoatRoughness={0.1} envMapIntensity={1.6} side={THREE.DoubleSide} depthWrite={false} />
         </mesh>
       ))}
       <Instanced matrices={hoops} castShadow={false}>
@@ -317,7 +341,7 @@ export function Biofloc({ w, d }: SP) {
       </Instanced>
       <Instanced matrices={tanks.water} castShadow={false}>
         <cylinderGeometry args={[0.56, 0.56, 0.02, 28]} />
-        <meshStandardMaterial color="#3F8C7E" roughness={0.15} metalness={0.1} />
+        <meshPhysicalMaterial color="#2E6E62" roughness={0.04} metalness={0.05} clearcoat={1} clearcoatRoughness={0.02} envMapIntensity={1.8} />
       </Instanced>
       <Posts w={w} d={d} h={1.3} every={1.6} color="#7D858B" />
       <mesh position={[0, 1.32, 0]}>
@@ -388,6 +412,7 @@ export function Orchard({ w, d, accent, seed }: SP) {
     const r = rng(seed);
     const poles: THREE.Matrix4[] = [];
     const crowns: THREE.Matrix4[] = [];
+    const crownCol: THREE.Color[] = [];
     const fruit: THREE.Matrix4[] = [];
     const drips: THREE.Matrix4[] = [];
     const sp = 0.8;
@@ -399,11 +424,13 @@ export function Orchard({ w, d, accent, seed }: SP) {
       for (let i = 0; i <= nx; i++) {
         const x = -w / 2 + 0.15 + (i * (w - 0.3)) / nx;
         poles.push(mat(x, 0.3, z));
-        crowns.push(mat(x, 0.62, z, 1, 0.8 + r() * 0.4, 1, r() * 6));
-        if (r() > 0.55) fruit.push(mat(x + (r() - 0.5) * 0.2, 0.55, z + (r() - 0.5) * 0.2));
+        const s = 0.9 + r() * 0.3;
+        crowns.push(mat(x, 0.6, z, s, s * (0.9 + r() * 0.3), s, r() * 6));
+        crownCol.push(jitter('#4E7D3A', r, 0.08));
+        for (let f = 0; f < 3; f++) if (r() > 0.45) fruit.push(mat(x + (r() - 0.5) * 0.36, 0.5 + r() * 0.08, z + (r() - 0.5) * 0.36, 1, 1.25, 1, r() * 6));
       }
     }
-    return { poles, crowns, fruit, drips };
+    return { poles, crowns, crownCol, fruit, drips };
   }, [w, d, seed]);
   return (
     <group>
@@ -416,13 +443,10 @@ export function Orchard({ w, d, accent, seed }: SP) {
         <boxGeometry args={[0.07, 0.6, 0.07]} />
         <meshStandardMaterial color="#B9B4AA" roughness={0.9} />
       </Instanced>
-      <Instanced matrices={parts.crowns}>
-        <icosahedronGeometry args={[0.2, 0]} />
-        <meshStandardMaterial color={accent} roughness={0.8} flatShading />
-      </Instanced>
+      <InstancedX matrices={parts.crowns} colors={parts.crownCol} geometry={cactusGeo()} material={PLANT.cactus} />
       <Instanced matrices={parts.fruit} castShadow={false}>
-        <sphereGeometry args={[0.045, 8, 6]} />
-        <meshStandardMaterial color="#D6246E" roughness={0.5} />
+        <sphereGeometry args={[0.04, 10, 8]} />
+        <meshPhysicalMaterial color={accent === '#C2185B' ? '#D81B60' : '#D6246E'} roughness={0.35} clearcoat={0.6} />
       </Instanced>
     </group>
   );
@@ -434,30 +458,26 @@ export function Trees({ w, d, accent, seed }: SP) {
     const r = rng(seed);
     const trunks: THREE.Matrix4[] = [];
     const crowns: THREE.Matrix4[] = [];
-    const sp = 1.1;
+    const cols: THREE.Color[] = [];
+    const sp = 0.9;
     const nx = Math.max(1, Math.floor((w - 0.4) / sp));
     const nz = Math.max(1, Math.floor((d - 0.4) / sp));
     for (let i = 0; i <= nx; i++)
       for (let j = 0; j <= nz; j++) {
-        const x = -w / 2 + 0.2 + (i * (w - 0.4)) / nx;
-        const z = -d / 2 + 0.2 + (j * (d - 0.4)) / nz;
-        const s = 0.85 + r() * 0.35;
-        trunks.push(mat(x, 0.25 * s, z, 1, s, 1));
-        crowns.push(mat(x, 0.62 * s, z, s, s * (0.85 + r() * 0.2), s, r() * 6));
+        const x = -w / 2 + 0.2 + (i * (w - 0.4)) / nx + (r() - 0.5) * 0.06;
+        const z = -d / 2 + 0.2 + (j * (d - 0.4)) / nz + (r() - 0.5) * 0.06;
+        const s = 0.38 + r() * 0.16;
+        trunks.push(mat(x, 0, z, s, s * 1.1, s, r() * 6));
+        crowns.push(mat(x, 0.62 * s * 1.1 + 0.08, z, s * 0.85, s * (0.75 + r() * 0.2), s * 0.85, r() * 6));
+        cols.push(jitter(accent, r, 0.1));
       }
-    return { trunks, crowns };
-  }, [w, d, seed]);
+    return { trunks, crowns, cols };
+  }, [w, d, seed, accent]);
   return (
     <group>
       <Ground w={w} d={d} color="#B49C7C" />
-      <Instanced matrices={parts.trunks}>
-        <cylinderGeometry args={[0.035, 0.05, 0.5, 6]} />
-        <meshStandardMaterial color="#6B4E32" roughness={0.9} />
-      </Instanced>
-      <Instanced matrices={parts.crowns}>
-        <icosahedronGeometry args={[0.36, 1]} />
-        <meshStandardMaterial color={accent} roughness={0.85} flatShading />
-      </Instanced>
+      <InstancedX matrices={parts.trunks} geometry={trunkGeo()} material={PLANT.bark} />
+      <InstancedX matrices={parts.crowns} colors={parts.cols} geometry={crownGeo(1)} material={PLANT.crown} />
     </group>
   );
 }
@@ -468,30 +488,36 @@ export function Field({ w, d, accent, seed }: SP) {
     const r = rng(seed);
     const beds: THREE.Matrix4[] = [];
     const plants: THREE.Matrix4[] = [];
+    const cols: THREE.Color[] = [];
+    const fruit: THREE.Matrix4[] = [];
+    const fruitCol: THREE.Color[] = [];
     const n = Math.max(2, Math.floor(d / 0.42));
     for (let j = 0; j < n; j++) {
       const z = -d / 2 + 0.21 + (j * (d - 0.42)) / Math.max(1, n - 1);
       beds.push(mat(0, 0.04, z));
-      const k = Math.max(2, Math.floor(w / 0.32));
+      const k = Math.max(2, Math.floor(w / 0.18));
       for (let i = 0; i < k; i++) {
-        const x = -w / 2 + 0.2 + (i * (w - 0.4)) / (k - 1);
-        const s = 0.75 + r() * 0.5;
-        plants.push(mat(x, 0.1, z, s, s * 0.8, s, r() * 6));
+        const x = -w / 2 + 0.2 + (i * (w - 0.4)) / (k - 1) + (r() - 0.5) * 0.03;
+        const s = 0.12 + r() * 0.07;
+        plants.push(mat(x, 0.075, z + (r() - 0.5) * 0.05, s, s * (0.8 + r() * 0.5), s, r() * 6));
+        cols.push(jitter('#4C8233', r, 0.12, 0.04));
+        if (r() > 0.7) {
+          fruit.push(mat(x + (r() - 0.5) * 0.06, 0.12 + r() * 0.05, z + (r() - 0.5) * 0.06, 1, 1, 1));
+          fruitCol.push(jitter(accent, r, 0.1, 0.03));
+        }
       }
     }
-    return { beds, plants };
-  }, [w, d, seed]);
+    return { beds, plants, cols, fruit, fruitCol };
+  }, [w, d, seed, accent]);
   return (
     <group>
       <Ground w={w} d={d} />
       <Instanced matrices={parts.beds}>
         <boxGeometry args={[w - 0.2, 0.08, 0.26]} />
-        <meshStandardMaterial color="#2A2A28" roughness={0.6} metalness={0.1} />
+        <meshPhysicalMaterial color="#1E1F1E" roughness={0.32} clearcoat={0.5} envMapIntensity={1.2} />
       </Instanced>
-      <Instanced matrices={parts.plants}>
-        <icosahedronGeometry args={[0.09, 0]} />
-        <meshStandardMaterial color={accent} roughness={0.85} flatShading />
-      </Instanced>
+      <InstancedX matrices={parts.plants} colors={parts.cols} geometry={bushGeo()} material={PLANT.leaf} />
+      <InstancedX matrices={parts.fruit} colors={parts.fruitCol} geometry={bloomGeo} material={PLANT.bloom} castShadow={false} />
     </group>
   );
 }

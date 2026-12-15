@@ -1,6 +1,7 @@
 import { motion } from 'framer-motion';
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { projectMetrics } from '../../engine/finance';
+import { pointInPoly } from '../../engine/packing';
 import { useLayout, useProjectMap } from '../../store/selectors';
 import { useEstateStore } from '../../store/useEstateStore';
 import type { PlacedUnit, Rect } from '../../types';
@@ -59,16 +60,17 @@ export function Plan2D({ mode }: { mode: 'blueprint' | 'heat' }) {
       for (let y = 0; y < D - 1e-6; y += c) {
         const cx = x + c / 2;
         const cy = y + c / 2;
+        if (!pointInPoly(cx, cy, site.polygon)) continue;
         const u = placed.find((p) => cx >= p.x && cx <= p.x + p.w && cy >= p.y && cy <= p.y + p.d);
         let fill: string;
         if (u) fill = heatColor(scale(density.get(u.projectId) ?? 0));
-        else if (cy <= site.infra.d) fill = '#9AA3A8';
+        else if (pointInPoly(cx, cy, site.infraPolygon)) fill = '#9AA3A8';
         else fill = 'rgba(255,255,255,0.06)';
         out.push({ x, y: D - y - c, s: c, fill });
       }
     }
     return out;
-  }, [mode, W, D, placed, density, site.infra.d, maxDensity]);
+  }, [mode, W, D, placed, density, site.polygon, site.infraPolygon, maxDensity]);
 
   // Floating tooltip anchored to the selected unit
   const wrap = useRef<HTMLDivElement>(null);
@@ -94,9 +96,14 @@ export function Plan2D({ mode }: { mode: 'blueprint' | 'heat' }) {
   const blue = mode === 'blueprint';
   const bg = blue ? 'bg-[#0B2A3F]' : 'bg-forest-950';
   const line = blue ? 'rgba(173,216,255,0.9)' : 'rgba(247,245,239,0.85)';
-  const road = flip(site.road);
   const util = flip(site.utility);
-  const infra = flip(site.infra);
+  const poly = (p: [number, number][]) => p.map(([x, y]) => `${x},${D - y}`).join(' ');
+  const infraLabelY = D - (site.infra.d * 0.5);
+  const infraLabelX = (() => {
+    const xs = site.infraPolygon.map((v) => v[0]);
+    return (Math.min(...xs) + Math.min(util.x, Math.max(...xs))) / 2;
+  })();
+  const northDeg = (Math.atan2(site.north[0], site.north[1]) * 180) / Math.PI;
 
   function renderUnit(u: PlacedUnit) {
     const p = map.get(u.projectId);
@@ -171,49 +178,66 @@ export function Plan2D({ mode }: { mode: 'blueprint' | 'heat' }) {
 
         {mode === 'heat' && cells.map((c, i) => <rect key={i} x={c.x} y={c.y} width={c.s + 0.2} height={c.s + 0.2} fill={c.fill} />)}
 
-        {/* plot boundary */}
-        <rect x={0} y={0} width={W} height={D} fill="none" stroke={line} strokeWidth={fs * 0.22} strokeDasharray={`${fs * 0.9} ${fs * 0.35}`} />
-        {/* buildable envelope */}
-        <rect x={site.buildable.x} y={D - site.buildable.y - site.buildable.d} width={site.buildable.w} height={site.buildable.d} fill="none" stroke={line} strokeOpacity={0.3} strokeWidth={fs * 0.07} strokeDasharray={`${fs * 0.4} ${fs * 0.4}`} />
+        {/* exact plot boundary from the layout drawing */}
+        <polygon points={poly(site.polygon)} fill={blue ? 'rgba(173,216,255,0.04)' : 'none'} stroke={line} strokeWidth={fs * 0.22} strokeLinejoin="round" />
 
-        {/* infrastructure reserve */}
-        <rect x={infra.x} y={infra.y} width={infra.w} height={infra.h} fill="url(#hatch)" />
-        <rect x={road.x} y={road.y} width={road.w} height={road.h} fill={blue ? 'rgba(173,216,255,0.12)' : 'rgba(255,255,255,0.12)'} stroke={line} strokeOpacity={0.5} strokeWidth={fs * 0.06} />
+        {/* farm road & utility strip along the frontage (12%) */}
+        <polygon points={poly(site.infraPolygon)} fill="url(#hatch)" stroke={line} strokeOpacity={0.5} strokeWidth={fs * 0.06} />
         <rect x={util.x} y={util.y} width={util.w} height={util.h} fill={blue ? 'rgba(212,175,55,0.18)' : 'rgba(212,175,55,0.3)'} stroke="#D4AF37" strokeOpacity={0.7} strokeWidth={fs * 0.08} />
-        <text x={road.x + road.w * 0.35} y={road.y + road.h / 2 + fs * 0.3} textAnchor="middle" fill={line} fontSize={Math.min(fs * 0.8, road.h * 0.7)} opacity={0.8}>
-          INTERNAL ROAD
+        <text x={infraLabelX} y={infraLabelY + fs * 0.3} textAnchor="middle" fill={line} fontSize={Math.min(fs * 0.8, site.infra.d * 0.45)} opacity={0.85}>
+          FARM ROAD · 12%
         </text>
-        <text x={util.x + util.w / 2} y={util.y + util.h / 2 + fs * 0.3} textAnchor="middle" fill="#EBD58A" fontSize={Math.min(fs * 0.7, util.h * 0.7)}>
-          BOREWELL · TANK · SOLAR · UTILITY
+        <text x={util.x + util.w / 2} y={util.y + util.h / 2 + fs * 0.25} textAnchor="middle" fill="#EBD58A" fontSize={Math.min(fs * 0.62, util.h * 0.5, util.w / 9)}>
+          BOREWELL · TANK · SOLAR
         </text>
-        {/* entry arch */}
-        <g transform={`translate(${W / 2}, ${D})`}>
-          <rect x={-fs * 2.4} y={-fs * 0.25} width={fs * 4.8} height={fs * 0.5} fill="#D4AF37" />
-          <text y={fs * 1.6} textAnchor="middle" fill="#D4AF37" fontSize={fs * 0.8} fontWeight={700} letterSpacing={fs * 0.15}>
-            ENTRY ARCH
+        {/* gate on the road frontage */}
+        <g transform={`translate(${site.gate[0]}, ${D - site.gate[1]})`}>
+          <rect x={-fs * 1.6} y={-fs * 0.25} width={fs * 3.2} height={fs * 0.5} fill="#D4AF37" />
+          <text y={fs * 1.5} textAnchor="middle" fill="#D4AF37" fontSize={fs * 0.75} fontWeight={700} letterSpacing={fs * 0.12}>
+            GATE · ESTATE ROAD
           </text>
+        </g>
+
+        {/* surveyed edge lengths */}
+        <g fill={line} fontSize={fs * 0.72}>
+          {site.edges.map((e, i) => {
+            if (e.lengthFt < 12) return null;
+            const ax = e.a[0];
+            const ay = D - e.a[1];
+            const bx = e.b[0];
+            const by = D - e.b[1];
+            const mx = (ax + bx) / 2;
+            const my = (ay + by) / 2;
+            // outward normal (polygon may be either winding: pick the side away from the centroid)
+            let nx = -(by - ay);
+            let ny = bx - ax;
+            const l = Math.hypot(nx, ny) || 1;
+            nx /= l;
+            ny /= l;
+            if ((mx + nx - W / 2) ** 2 + (my + ny - D / 2) ** 2 < (mx - W / 2) ** 2 + (my - D / 2) ** 2) {
+              nx = -nx;
+              ny = -ny;
+            }
+            const off = fs * (e.front ? 2.6 : 1.1);
+            const tx = mx + nx * off;
+            const ty = my + ny * off;
+            let ang = (Math.atan2(by - ay, bx - ax) * 180) / Math.PI;
+            if (ang > 90) ang -= 180;
+            if (ang < -90) ang += 180;
+            return (
+              <text key={i} x={tx} y={ty} textAnchor="middle" dominantBaseline="middle" transform={`rotate(${ang} ${tx} ${ty})`} className="num" opacity={0.9}>
+                {formatNum(e.lengthFt)} ft · {(e.lengthFt * FT_TO_M).toFixed(2)} m
+              </text>
+            );
+          })}
         </g>
 
         {placed.map((u) => renderUnit(u))}
 
-        {/* dimension lines */}
-        <g stroke={line} strokeWidth={fs * 0.07} fill={line} fontSize={fs * 0.85}>
-          <line x1={0} y1={-pad * 0.45} x2={W} y2={-pad * 0.45} />
-          <line x1={0} y1={-pad * 0.6} x2={0} y2={-pad * 0.3} />
-          <line x1={W} y1={-pad * 0.6} x2={W} y2={-pad * 0.3} />
-          <text x={W / 2} y={-pad * 0.55} textAnchor="middle" stroke="none" className="num">
-            {formatNum(W)} ft ({formatNum(W * FT_TO_M)} m)
-          </text>
-          <line x1={-pad * 0.45} y1={0} x2={-pad * 0.45} y2={D} />
-          <line x1={-pad * 0.6} y1={0} x2={-pad * 0.3} y2={0} />
-          <line x1={-pad * 0.6} y1={D} x2={-pad * 0.3} y2={D} />
-          <text x={-pad * 0.58} y={D / 2} textAnchor="middle" stroke="none" transform={`rotate(-90 ${-pad * 0.58} ${D / 2})`}>
-            {formatNum(D)} ft ({formatNum(D * FT_TO_M)} m)
-          </text>
-        </g>
-        <g transform={`translate(${W + pad * 0.5}, ${-pad * 0.45})`} fill={line} fontSize={fs * 0.9} fontWeight={700}>
-          <path d={`M0 ${fs * 1.6} L${fs * 0.5} ${fs * 2.8} L0 ${fs * 2.4} L${-fs * 0.5} ${fs * 2.8} Z`} />
-          <text y={fs * 1.2} textAnchor="middle">
+        {/* north arrow, rotated to the real orientation of this plot */}
+        <g transform={`translate(${W + pad * 0.45}, ${-pad * 0.1}) rotate(${northDeg})`} fill={line} fontSize={fs * 0.9} fontWeight={700}>
+          <path d={`M0 ${-fs * 1.4} L${fs * 0.55} ${fs * 0.6} L0 ${fs * 0.2} L${-fs * 0.55} ${fs * 0.6} Z`} />
+          <text y={-fs * 1.8} textAnchor="middle">
             N
           </text>
         </g>
