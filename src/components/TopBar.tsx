@@ -70,7 +70,7 @@ export function TopBar() {
     <header className="relative z-20 shrink-0 bg-forest-900 text-ivory shadow-[0_4px_30px_rgba(3,24,15,0.35)]">
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,rgba(212,175,55,0.14),transparent_55%)]" />
       <div className="relative flex items-center gap-4 px-5 pb-2 pt-3">
-        <div className="flex items-center gap-3">
+        <button className="flex items-center gap-3 text-left" onClick={() => useEstateStore.getState().setPage('home')} title="Back to the estate home page" data-testid="home-btn">
           <div className="h-11 w-[112px] overflow-hidden rounded-xl bg-white shadow-[0_4px_14px_rgba(212,175,55,0.35)] ring-2 ring-gold-500/70">
             <img src={`${import.meta.env.BASE_URL}igo-logo.jpeg`} alt="IGO Group logo" className="h-full w-full object-cover" style={{ objectPosition: '50% 52%' }} />
           </div>
@@ -80,7 +80,7 @@ export function TopBar() {
             </div>
             <div className="text-[10px] uppercase tracking-[0.22em] text-ivory/55">Interactive Land &amp; ROI Configurator</div>
           </div>
-        </div>
+        </button>
 
         <div className="ml-auto flex items-center gap-2">
           <SyncChip />
@@ -148,7 +148,7 @@ export function TopBar() {
         </div>
 
         <div className="min-w-0 flex-1">
-          <div className="eyebrow mb-1 text-gold-400/90">Estate Layout Preset</div>
+          <div className="eyebrow mb-1 whitespace-nowrap text-gold-400/90">Quick-start layouts (optional)</div>
           <div className="seg max-w-full overflow-x-auto bg-white/5 ring-1 ring-white/10">
             {PRESETS.map((p) => {
               const active = p.id === presetId;

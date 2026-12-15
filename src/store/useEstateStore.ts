@@ -34,6 +34,9 @@ interface EstateState {
   /** Map / 3D view fills the whole window */
   canvasFull: boolean;
   setCanvasFull: (v: boolean) => void;
+  /** Landing page or the configurator */
+  page: 'home' | 'app';
+  setPage: (p: 'home' | 'app') => void;
   setTimeOfDay: (t: 'morning' | 'noon' | 'golden') => void;
   setQuality: (q: 'cinematic' | 'balanced') => void;
   setPresenting: (p: boolean) => void;
@@ -123,6 +126,15 @@ export const useEstateStore = create<EstateState>()((set, get) => ({
   presenting: false,
   canvasFull: false,
   setCanvasFull: (canvasFull) => set({ canvasFull }),
+  page: typeof location !== 'undefined' && location.hash === '#plan' ? 'app' : 'home',
+  setPage: (page) => {
+    set({ page, canvasFull: false });
+    try {
+      history.replaceState(null, '', page === 'app' ? '#plan' : location.pathname + location.search);
+    } catch {
+      /* sandboxed frames may refuse history changes */
+    }
+  },
   setTimeOfDay: (timeOfDay) => set({ timeOfDay }),
   setQuality: (quality) => set({ quality }),
   setPresenting: (presenting) => set({ presenting, selectedKey: null }),

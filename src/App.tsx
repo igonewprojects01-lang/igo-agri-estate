@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useIsFullscreen } from './utils/fullscreen';
 import { Presentation } from './components/Presentation';
+import { Landing } from './components/landing/Landing';
 import { TopBar } from './components/TopBar';
 import { EstateCanvas } from './components/canvas/EstateCanvas';
 import { RightPane } from './components/panel/RightPane';
@@ -13,6 +14,7 @@ import { useEstateStore } from './store/useEstateStore';
 export default function App() {
   const runSync = useEstateStore((s) => s.runSync);
   const canvasFull = useEstateStore((s) => s.canvasFull);
+  const page = useEstateStore((s) => s.page);
   const setCanvasFull = useEstateStore((s) => s.setCanvasFull);
   const isFs = useIsFullscreen();
   const [wasFs, setWasFs] = useState(false);
@@ -40,15 +42,21 @@ export default function App() {
 
   return (
     <div className="flex h-full flex-col overflow-hidden">
-      <TopBar />
-      <main className="flex min-h-0 flex-1 flex-col lg:flex-row">
-        <section className={canvasFull ? 'fixed inset-0 z-[80] bg-forest-950' : 'relative h-[62vh] shrink-0 lg:h-auto lg:w-[60%]'}>
-          <EstateCanvas />
-        </section>
-        <aside className="min-h-0 flex-1 overflow-y-auto border-l border-forest-900/10 bg-gradient-to-b from-ivory to-[#EEF1EC] lg:w-[40%] lg:flex-none">
-          <RightPane />
-        </aside>
-      </main>
+      {page === 'home' ? (
+        <Landing />
+      ) : (
+        <>
+          <TopBar />
+          <main className="flex min-h-0 flex-1 flex-col lg:flex-row">
+            <section className={canvasFull ? 'fixed inset-0 z-[80] bg-forest-950' : 'relative h-[62vh] shrink-0 lg:h-auto lg:w-[60%]'}>
+              <EstateCanvas />
+            </section>
+            <aside className="min-h-0 flex-1 overflow-y-auto border-l border-forest-900/10 bg-gradient-to-b from-ivory to-[#EEF1EC] lg:w-[40%] lg:flex-none">
+              <RightPane />
+            </aside>
+          </main>
+        </>
+      )}
       <Presentation />
       <RoiDrawer />
       <SettingsModal />
