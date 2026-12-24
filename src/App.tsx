@@ -47,11 +47,11 @@ export default function App() {
       ) : (
         <>
           <TopBar />
-          <main className="flex min-h-0 flex-1 flex-col lg:flex-row">
-            <section className={canvasFull ? 'fixed inset-0 z-[80] bg-forest-950' : 'relative h-[62vh] shrink-0 lg:h-auto lg:w-[60%]'}>
+          <main className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-visible">
+            <section className={canvasFull ? 'fixed inset-0 z-[80] bg-forest-950' : 'relative h-[56vh] shrink-0 lg:h-auto lg:w-[60%]'}>
               <EstateCanvas />
             </section>
-            <aside className="min-h-0 flex-1 overflow-y-auto border-l border-forest-900/10 bg-gradient-to-b from-ivory to-[#EEF1EC] lg:w-[40%] lg:flex-none">
+            <aside className="min-h-0 shrink-0 border-l border-forest-900/10 bg-gradient-to-b from-ivory to-[#EEF1EC] lg:w-[40%] lg:overflow-y-auto">
               <RightPane />
             </aside>
           </main>

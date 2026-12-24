@@ -34,7 +34,7 @@ export function FinancialSummary() {
           </div>
         </div>
 
-        <div className="mt-5 grid grid-cols-3 gap-4 border-t border-white/10 pt-4">
+        <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-3 border-t border-white/10 pt-4">
           <Figure label="Year-1 profit" value={<AnimatedNumber value={f.year1Net} format={formatINR} />} note={has ? `${formatPct(f.year1RoiPct, 1)} on total` : 'Add a project'} testId="kpi-y1" />
           <Figure label="Payback" value={has ? formatMonths(f.paybackMonthsTotal) : '—'} note={has ? `Projects only ${formatMonths(f.paybackMonthsProjects)}` : undefined} testId="kpi-payback" />
           <Figure label="5-year wealth" value={<AnimatedNumber value={f.wealth5} format={formatINR} />} note="Profit + land value" testId="kpi-wealth" />

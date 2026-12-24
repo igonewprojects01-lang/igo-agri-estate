@@ -1,8 +1,18 @@
-﻿import { create } from 'zustand';
+import { create } from 'zustand';
 import { DEFAULT_PLOT_ID, PRESETS, SEED_PLOTS, SEED_PROJECTS } from '../data/projectsData';
 import { fitSelections, fits, fitsOnEmpty, makeRoomFor } from '../engine/packing';
 import { syncFromSheet } from '../services/sheetSync';
 import type { Plot, Project, Scenario, Selections, ShareModel, SyncStatus, ViewMode } from '../types';
+
+export type Lang = 'en' | 'ta';
+
+function savedLang(): Lang {
+  try {
+    return localStorage.getItem('igo-lang') === 'ta' ? 'ta' : 'en';
+  } catch {
+    return 'en';
+  }
+}
 
 export interface Toast {
   id: number;
@@ -37,6 +47,9 @@ interface EstateState {
   /** Landing page or the configurator */
   page: 'home' | 'app';
   setPage: (p: 'home' | 'app') => void;
+  /** Home page language */
+  lang: Lang;
+  setLang: (l: Lang) => void;
   setTimeOfDay: (t: 'morning' | 'noon' | 'golden') => void;
   setQuality: (q: 'cinematic' | 'balanced') => void;
   setPresenting: (p: boolean) => void;
@@ -94,8 +107,8 @@ function initialPlans(plots: Plot[]): Plans {
 }
 
 function skippedMessage(projects: Project[], skipped: { projectId: string; count: number }[]) {
-  const names = skipped.map((s) => `${s.count}Ã— ${projects.find((p) => p.id === s.projectId)?.name ?? s.projectId}`);
-  return `Insufficient land area â€” skipped ${names.join(', ')}`;
+  const names = skipped.map((s) => `${s.count}× ${projects.find((p) => p.id === s.projectId)?.name ?? s.projectId}`);
+  return `Insufficient land area — skipped ${names.join(', ')}`;
 }
 
 const initialPlot = getPlot(SEED_PLOTS, DEFAULT_PLOT_ID);
@@ -135,6 +148,15 @@ export const useEstateStore = create<EstateState>()((set, get) => ({
       /* sandboxed frames may refuse history changes */
     }
   },
+  lang: savedLang(),
+  setLang: (lang) => {
+    set({ lang });
+    try {
+      localStorage.setItem('igo-lang', lang);
+    } catch {
+      /* storage can be blocked; the choice then lasts for this visit */
+    }
+  },
   setTimeOfDay: (timeOfDay) => set({ timeOfDay }),
   setQuality: (quality) => set({ quality }),
   setPresenting: (presenting) => set({ presenting, selectedKey: null }),
@@ -163,8 +185,8 @@ export const useEstateStore = create<EstateState>()((set, get) => ({
     if (!fits(plot, projects, next)) {
       get().showToast(
         fitsOnEmpty(plot, projects, projectId)
-          ? 'This plot is already full â€” use â€œMake room & addâ€ or remove a crop module first'
-          : 'Insufficient land area: this unit is larger than the plotâ€™s usable area',
+          ? 'This plot is already full — use “Make room & add” or remove a crop module first'
+          : 'Insufficient land area: this unit is larger than the plot’s usable area',
         'warn',
       );
       return;
@@ -181,8 +203,8 @@ export const useEstateStore = create<EstateState>()((set, get) => ({
       return;
     }
     set({ selections: res.selections, presetId: 'custom', highlightProjectId: projectId, selectedKey: null });
-    const removed = Object.entries(res.removed).map(([id, n]) => `${n}Ã— ${name(id)}`);
-    get().showToast(`Added ${name(projectId)}${removed.length ? ` â€” made room by removing ${removed.join(', ')}` : ''}`, 'success');
+    const removed = Object.entries(res.removed).map(([id, n]) => `${n}× ${name(id)}`);
+    get().showToast(`Added ${name(projectId)}${removed.length ? ` — made room by removing ${removed.join(', ')}` : ''}`, 'success');
   },
 
   removeUnit: (projectId) => {
@@ -229,7 +251,7 @@ export const useEstateStore = create<EstateState>()((set, get) => ({
       const res = fitSelections(plot, projects, Object.entries(selections));
       set({ projects, plots, plotId: plot.id, selections: res.selections, sync: { kind: 'synced', at: Date.now(), projects: projects.length, plots: plots.length } });
       get().showToast(
-        `Synced ${projects.length} projects & ${plots.length} plots from Google Sheet${warnings.length ? ` Â· ${warnings.join('; ')}` : ''}`,
+        `Synced ${projects.length} projects & ${plots.length} plots from Google Sheet${warnings.length ? ` · ${warnings.join('; ')}` : ''}`,
         warnings.length ? 'warn' : 'success',
       );
     } catch (e) {
@@ -238,7 +260,7 @@ export const useEstateStore = create<EstateState>()((set, get) => ({
       const { plotId, selections } = get();
       const plot = getPlot(SEED_PLOTS, plotId);
       set({ plotId: plot.id, selections: fitSelections(plot, SEED_PROJECTS, Object.entries(selections)).selections });
-      get().showToast(`Sheet sync failed â€” using built-in seed data. ${message}`, 'error');
+      get().showToast(`Sheet sync failed — using built-in seed data. ${message}`, 'error');
     }
   },
 }));

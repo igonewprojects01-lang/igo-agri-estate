@@ -60,15 +60,15 @@ export function MasterPlan() {
   const pad = 6;
   const vb = { x: ESTATE_BOUNDS.minX - pad, y: -ESTATE_BOUNDS.maxY - pad, w: ESTATE_BOUNDS.maxX - ESTATE_BOUNDS.minX + pad * 2, h: ESTATE_BOUNDS.maxY - ESTATE_BOUNDS.minY + pad * 2 };
   return (
-    <div className="absolute inset-0 overflow-auto bg-[#22301f] pb-28 pt-20 text-ivory" data-testid="master-plan">
+    <div className="absolute inset-0 overflow-auto bg-[#22301f] pb-6 pt-16 lg:pb-28 lg:pt-20 text-ivory" data-testid="master-plan">
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(184,147,90,0.16),transparent_60%)]" />
       <div className="relative mx-auto max-w-[1100px] px-5">
-        <div className="mb-2 flex items-end justify-between gap-4">
+        <div className="mb-2 flex flex-wrap items-end justify-between gap-4">
           <div>
             <div className="eyebrow text-[#C9A878]">IGO Agri Techfarms · Master Plan</div>
             <h2 className="font-display text-2xl font-bold tracking-wide">Agri Estate Layout</h2>
           </div>
-          <div className="num text-right text-xs text-ivory/65">
+          <div className="num text-xs text-ivory/65 sm:text-right">
             {mapped.length} plots · {ESTATE_TOTAL_CENTS} cents · {formatNum(ESTATE_TOTAL_SQFT)} sq.ft.
             <div className="text-ivory/45">Click a plot to plan its projects</div>
           </div>
@@ -162,11 +162,12 @@ export function MasterPlan() {
 
         {/* plot-wise commercial calculation, as in the quotation */}
         <div className="mt-4 overflow-hidden rounded-2xl border border-[#C9A878]/25 bg-[#2F3A2B]/80">
-          <div className="flex items-baseline justify-between px-4 pt-3">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 px-4 pt-3">
             <div className="font-display text-base font-semibold text-[#C9A878]">Plot-wise Commercial Calculation</div>
             <div className="text-[11px] text-ivory/50">₹210 / sq.ft. + 18% GST = ₹247.80 / sq.ft.</div>
           </div>
-          <table className="num mt-2 w-full text-left text-[12px]">
+          <div className="overflow-x-auto">
+          <table className="num mt-2 w-full min-w-[640px] text-left text-[12px]">
             <thead className="text-[10px] uppercase tracking-wider text-ivory/50">
               <tr>
                 <th className="px-4 py-1.5">Plot</th>
@@ -214,6 +215,7 @@ export function MasterPlan() {
               </tr>
             </tfoot>
           </table>
+          </div>
         </div>
       </div>
     </div>

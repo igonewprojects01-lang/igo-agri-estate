@@ -22,3 +22,9 @@ npm run build    # type-check + production build into dist/
 - **Proposal PDF** — `src/services/proposalPdf.ts` (client-side, includes a snapshot of the current estate view).
 
 Logo: `public/igo-logo.jpeg`.
+
+Landing page film: `public/media/` holds the silent hero loop (`hero.mp4`, `hero-phone.mp4`), the narrated films (`film-en.mp4`, `film-ta.mp4`) and one picture per farm unit. Unit text, figures and film chapter times are in `src/data/filmData.ts`.
+
+3D walkthrough: `public/walkthrough/` is a standalone page with its own copy of three.js, opened in a frame from the landing page.
+
+WhatsApp number for enquiries: `src/data/contact.ts`.

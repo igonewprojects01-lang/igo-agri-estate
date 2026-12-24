@@ -10,8 +10,8 @@ export default {
         ivory: '#F6F2E8',
       },
       fontFamily: {
-        sans: ['Inter', 'system-ui', 'Segoe UI', 'sans-serif'],
-        display: ['"Playfair Display"', 'Georgia', 'serif'],
+        sans: ['Inter', '"Noto Sans Tamil"', 'system-ui', 'Segoe UI', 'sans-serif'],
+        display: ['"Playfair Display"', '"Noto Serif Tamil"', 'Georgia', 'serif'],
       },
       boxShadow: {
         glass: '0 8px 32px rgba(6,44,34,0.12), inset 0 1px 0 rgba(255,255,255,0.6)',

@@ -111,7 +111,7 @@ export function TopBar() {
 
   return (
     <header className="relative z-20 shrink-0 border-b border-white/10 bg-forest-950 text-ivory">
-      <div className="flex items-center gap-3 px-4 py-2.5 lg:gap-5">
+      <div className="flex flex-wrap items-center gap-3 px-4 py-2.5 lg:flex-nowrap lg:gap-5">
         <button className="flex shrink-0 items-center gap-3 text-left" onClick={() => useEstateStore.getState().setPage('home')} title="Back to the estate home page" data-testid="home-btn">
           <span className="h-9 w-[88px] overflow-hidden rounded-lg bg-white ring-1 ring-gold-500/60">
             <img src={`${import.meta.env.BASE_URL}igo-logo.jpeg`} alt="IGO Group logo" className="h-full w-full object-cover" style={{ objectPosition: '50% 52%' }} />
@@ -122,7 +122,7 @@ export function TopBar() {
           </span>
         </button>
 
-        <div className="min-w-0 flex-1 overflow-x-auto">
+        <div className="min-w-0 flex-1 overflow-x-auto max-lg:order-last max-lg:basis-full">
           <div className="seg bg-white/[0.06]" role="tablist" aria-label="Choose a plot">
             {plots.map((p) => {
               const active = p.id === plotId;
@@ -147,7 +147,7 @@ export function TopBar() {
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2 max-lg:ml-auto">
           <button className="btn-ghost h-10" onClick={() => useEstateStore.getState().setPresenting(true)} data-testid="present-btn" title="Full-screen tour of the estate for investors">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
               <path d="M8 5v14l11-7z" />

@@ -4,6 +4,7 @@ import { useEstateStore } from '../../store/useEstateStore';
 import { CashflowSection } from './CashflowSection';
 import { Controls } from './Controls';
 import { FinancialSummary } from './FinancialSummary';
+import { EnquireButton } from './EnquireButton';
 import { ProjectCard } from './ProjectCard';
 
 export function RightPane() {
@@ -23,6 +24,7 @@ export function RightPane() {
   return (
     <div className="pb-10">
       <FinancialSummary />
+      <EnquireButton />
       <Controls />
 
       <section className="mt-8 px-5">

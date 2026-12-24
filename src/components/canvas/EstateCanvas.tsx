@@ -129,16 +129,16 @@ export function EstateCanvas() {
 
       {/* view switcher */}
       <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-wrap items-start justify-between gap-2 p-3">
-        <div className="glass-dark pointer-events-auto flex rounded-2xl p-1 shadow-xl">
+        <div className="glass-dark pointer-events-auto flex max-w-[calc(100%-56px)] overflow-x-auto rounded-2xl p-1 shadow-xl">
           {VIEWS.map(({ key, label, icon: Icon }) => (
-            <button key={key} onClick={() => setView(key)} className={`relative flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium ${view === key ? 'text-forest-950' : 'text-ivory/75 hover:text-ivory'}`} data-testid={`view-${key}`}>
+            <button key={key} onClick={() => setView(key)} className={`relative flex items-center gap-1.5 shrink-0 rounded-xl px-3 py-1.5 text-xs font-medium max-lg:min-h-[36px] ${view === key ? 'text-forest-950' : 'text-ivory/75 hover:text-ivory'}`} data-testid={`view-${key}`}>
               {view === key && <motion.span layoutId="view-pill" className="absolute inset-0 rounded-xl bg-gold-500" transition={{ type: 'spring', stiffness: 500, damping: 38 }} />}
               <Icon className="relative" width={14} height={14} />
               <span className="relative whitespace-nowrap">{label}</span>
             </button>
           ))}
         </div>
-        <div className="flex-1" />
+        <div className="flex-1 max-lg:hidden" />
         {(view === '3d' || view === 'estate3d') && <LookControls />}
         <button
           onClick={() => void toggleFull()}
@@ -170,9 +170,9 @@ export function EstateCanvas() {
       )}
 
       {/* area overlay */}
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 p-4">
+      <div className={`pointer-events-none absolute inset-x-0 bottom-0 p-3 lg:p-4 ${view === 'plan' ? 'max-lg:hidden' : ''}`}>
         <div className="glass-dark pointer-events-auto rounded-2xl px-4 py-3 shadow-2xl" data-testid="area-overlay">
-          <div className="grid grid-cols-4 items-end gap-4">
+          <div className="grid grid-cols-2 items-end gap-x-4 gap-y-2 sm:grid-cols-4">
             <Stat label="Total Area" value={layout.site.totalSqft} testId="area-total" />
             <Stat label="Allocated" value={layout.allocatedSqft} testId="area-allocated" />
             <Stat label="Remaining Free" value={layout.freeSqft} testId="area-free" />
