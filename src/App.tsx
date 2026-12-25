@@ -4,7 +4,9 @@ import { Presentation } from './components/Presentation';
 import { Landing } from './components/landing/Landing';
 import { TopBar } from './components/TopBar';
 import { EstateCanvas } from './components/canvas/EstateCanvas';
-import { RightPane } from './components/panel/RightPane';
+import { FarmBackdrop } from './components/farmArt';
+import { PlotPicker } from './components/PlotPicker';
+import { PaneTabs, RightPane, type PaneTab } from './components/panel/RightPane';
 import { RoiDrawer } from './components/panel/RoiDrawer';
 import { SettingsModal } from './components/SettingsModal';
 import { ToastHost } from './components/ToastHost';
@@ -18,6 +20,7 @@ export default function App() {
   const setCanvasFull = useEstateStore((s) => s.setCanvasFull);
   const isFs = useIsFullscreen();
   const [wasFs, setWasFs] = useState(false);
+  const [tab, setTab] = useState<PaneTab>('projects');
 
   // Seed data renders instantly; if a sheet is configured, sync in the background.
   useEffect(() => {
@@ -41,18 +44,25 @@ export default function App() {
   }, [canvasFull, setCanvasFull]);
 
   return (
-    <div className="flex h-full flex-col overflow-hidden">
+    <div className="relative flex h-full flex-col overflow-hidden">
       {page === 'home' ? (
         <Landing />
       ) : (
         <>
+          <FarmBackdrop />
           <TopBar />
-          <main className="flex min-h-0 flex-1 flex-col lg:flex-row">
-            <section className={canvasFull ? 'fixed inset-0 z-[80] bg-forest-950' : 'relative h-[62vh] shrink-0 lg:h-auto lg:w-[60%]'}>
+          <main className="relative grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-y-auto max-lg:auto-rows-max p-3 lg:grid-cols-[minmax(0,1fr)_400px] lg:grid-rows-[auto_minmax(0,1fr)] lg:overflow-hidden xl:grid-cols-[minmax(0,1fr)_430px]">
+            <div className="min-w-0">
+              <PlotPicker />
+            </div>
+            <div className="order-3 min-w-0 lg:order-none">
+              <PaneTabs tab={tab} setTab={setTab} />
+            </div>
+            <section id="estate-layout" aria-label="Estate layout" className={canvasFull ? 'fixed inset-0 z-[80] bg-[#E6EAD5]' : 'glass-panel h-[400px] sm:h-[480px] min-w-0 scroll-mt-3 overflow-hidden lg:h-auto'}>
               <EstateCanvas />
             </section>
-            <aside className="min-h-0 flex-1 overflow-y-auto border-l border-forest-900/10 bg-gradient-to-b from-ivory to-[#EEF1EC] lg:w-[40%] lg:flex-none">
-              <RightPane />
+            <aside aria-label="Projects" className="glass-panel order-4 min-w-0 overflow-hidden lg:order-none lg:min-h-0">
+              <RightPane tab={tab} setTab={setTab} />
             </aside>
           </main>
         </>

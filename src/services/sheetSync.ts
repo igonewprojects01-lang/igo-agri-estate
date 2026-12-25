@@ -63,7 +63,7 @@ export function toCsvUrl(url: string, tab?: string): string {
   return gid ? `${base}&gid=${gid}` : base;
 }
 
-const MODEL_KEYS: ModelKey[] = ['goat', 'polyhouse', 'hydroponics', 'biofloc', 'mushroom', 'orchard', 'trees', 'field'];
+const MODEL_KEYS: ModelKey[] = ['goat', 'crab', 'polyhouse', 'hydroponics', 'biofloc', 'mushroom', 'orchard', 'trees', 'field'];
 
 /** Accepts 2900000 | ₹29,00,000 | 29L | 29 Lakh | 1.2 Cr | 45K | 12% */
 export function parseAmount(raw: unknown): number | null {
@@ -109,6 +109,7 @@ async function fetchCsv(url: string): Promise<Row[]> {
 
 const ACCENTS: Record<ModelKey, string> = {
   goat: '#B7793F',
+  crab: '#B5651D',
   polyhouse: '#3E8E41',
   hydroponics: '#5DBB63',
   biofloc: '#2F7FC1',
@@ -195,6 +196,8 @@ export interface SyncResult {
   warnings: string[];
 }
 
+const ESTATE_CATEGORY = /livestock|animal|aqua|pisci|fish|poultry|dairy/i;
+
 export async function syncFromSheet(urls: SheetUrls = getSheetUrls()): Promise<SyncResult> {
   if (!urls.projectsUrl && !urls.plotsUrl) {
     throw new Error('No Google Sheet link configured. Open Settings to add one.');
@@ -207,15 +210,13 @@ export async function syncFromSheet(urls: SheetUrls = getSheetUrls()): Promise<S
     const rows = await fetchCsv(toCsvUrl(urls.projectsUrl, urls.projectsTab));
     if (!rows.length) throw new Error('The projects sheet is empty');
     if ('crop_name' in rows[0]) {
-      const { projects: parsed, skipped } = dashboardRows(rows);
-      if (skipped.length) warnings.push(`skipped ${skipped.join(', ')} (no area profile or zero ROI)`);
+      const { projects: parsed } = dashboardRows(rows);
       if (!parsed.length) throw new Error('No usable rows in the ROI dashboard');
       // The ROI documents behind the project list are more detailed than the
       // dashboard summary, so they win; the dashboard only adds crops they lack.
       const seedIds = new Set(SEED_PROJECTS.map((p) => p.id));
       const extra = parsed.filter((p) => !seedIds.has(p.id) && !SEED_PROJECTS.some((s) => s.name.toLowerCase().startsWith(p.name.split(' ')[0].toLowerCase())));
       projects = [...SEED_PROJECTS, ...extra];
-      warnings.push(`ROI documents kept for ${parsed.length - extra.length} crops; ${extra.length} added from the dashboard`);
     } else {
       const parsed = rows.map((r) => rowToProject(r, seedById.get((r.id || '').toLowerCase()))).filter((p): p is Project => p !== null);
       if (rows.length - parsed.length > 0) warnings.push(`${rows.length - parsed.length} project row(s) skipped (missing required columns)`);
@@ -223,6 +224,10 @@ export async function syncFromSheet(urls: SheetUrls = getSheetUrls()): Promise<S
       projects = parsed;
     }
   }
+
+  // The estate offers livestock and aquaculture only; other rows in the sheet are ignored.
+  projects = projects.filter((p) => ESTATE_CATEGORY.test(p.category));
+  if (!projects.length) throw new Error('The sheet has no livestock or aquaculture projects');
 
   let plots = SEED_PLOTS;
   if (urls.plotsUrl) {

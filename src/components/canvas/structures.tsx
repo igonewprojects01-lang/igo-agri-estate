@@ -1,4 +1,5 @@
-import { useMemo } from 'react';
+import { useFrame } from '@react-three/fiber';
+import { useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { ModelKey } from '../../types';
 import { InstancedX, bushGeo, cactusGeo, crownGeo, goatGeo, trunkGeo, windMaterial } from './realism';
@@ -63,6 +64,34 @@ function Posts({ w, d, h, every, color = '#8C9196', r = 0.035 }: { w: number; d:
   );
 }
 
+/** Instances that move every frame. `place` positions the i-th one at time t. */
+function Moving({ count, geometry, material, colors, place }: { count: number; geometry: THREE.BufferGeometry; material: THREE.Material; colors?: THREE.Color[]; place: (i: number, t: number, o: THREE.Object3D) => void }) {
+  const ref = useRef<THREE.InstancedMesh>(null);
+  const o = useMemo(() => new THREE.Object3D(), []);
+  const painted = useRef<THREE.InstancedMesh | null>(null);
+  useFrame(({ clock }) => {
+    const m = ref.current;
+    if (!m) return;
+    if (colors && painted.current !== m) {
+      colors.forEach((c, i) => m.setColorAt(i, c));
+      if (m.instanceColor) m.instanceColor.needsUpdate = true;
+      painted.current = m;
+    }
+    for (let i = 0; i < count; i++) {
+      place(i, clock.elapsedTime, o);
+      o.updateMatrix();
+      m.setMatrixAt(i, o.matrix);
+    }
+    m.instanceMatrix.needsUpdate = true;
+  });
+  return <instancedMesh key={count} ref={ref} args={[geometry, material, count]} castShadow frustumCulled={false} />;
+}
+
+const fishGeo = new THREE.SphereGeometry(0.05, 10, 6).scale(2, 0.5, 0.7);
+const fishMat = new THREE.MeshStandardMaterial({ color: '#C9D8DC', metalness: 0.5, roughness: 0.3 });
+const bubbleGeo = new THREE.SphereGeometry(0.03, 8, 6);
+const bubbleMat = new THREE.MeshStandardMaterial({ color: '#F2FBFB', roughness: 0.2, transparent: true, opacity: 0.85 });
+
 /* ───────────── Goat farm: elevated shed + paddock ───────────── */
 export function GoatShed({ w, d, seed }: SP) {
   const shedD = d * 0.56;
@@ -77,18 +106,10 @@ export function GoatShed({ w, d, seed }: SP) {
 
   const goats = useMemo(() => {
     const r = rng(seed);
-    const bodies: THREE.Matrix4[] = [];
-    const colors: THREE.Color[] = [];
     const coats = ['#F3EFE6', '#EDE6D8', '#8B5A3C', '#2B2522', '#C49A6C', '#F6F2EA', '#5C3B28'];
-    const n = Math.max(5, Math.round(w * padD * 0.45));
-    for (let i = 0; i < n; i++) {
-      const x = (r() - 0.5) * (w - 0.6);
-      const z = padZ + (r() - 0.5) * (padD - 0.4);
-      const s = 0.85 + r() * 0.35;
-      bodies.push(mat(x, 0, z, s, s, s, r() * Math.PI * 2));
-      colors.push(jitter(coats[Math.floor(r() * coats.length)], r, 0.06));
-    }
-    return { bodies, colors };
+    const n = Math.max(8, Math.round(w * padD * 2.1));
+    const list = Array.from({ length: n }, () => ({ x: (r() - 0.5) * (w - 1.1) + 0.2, z: padZ + (r() - 0.5) * Math.max(0.1, padD - 0.7), s: 0.85 + r() * 0.35, a: r() * 6.28, sp: 0.1 + r() * 0.12, rad: 0.12 + r() * 0.14 }));
+    return { list, colors: list.map(() => jitter(coats[Math.floor(r() * coats.length)], r, 0.06)) };
   }, [seed, w, padD, padZ]);
 
   const slats = useMemo(() => {
@@ -167,7 +188,20 @@ export function GoatShed({ w, d, seed }: SP) {
         )}
       </group>
       {/* goats */}
-      <InstancedX matrices={goats.bodies} colors={goats.colors} geometry={goatGeo()} material={PLANT.goat} />
+      <Moving
+        count={goats.list.length}
+        colors={goats.colors}
+        geometry={goatGeo()}
+        material={PLANT.goat}
+        place={(i, t, o) => {
+          const g = goats.list[i];
+          const a = g.a + t * g.sp;
+          o.position.set(g.x + Math.cos(a) * g.rad, Math.abs(Math.sin(t * 3.2 + g.a)) * 0.006, g.z + Math.sin(a) * g.rad);
+          // face along the walking circle, dipping the head to graze now and then
+          o.rotation.set(0, -a - Math.PI / 2, -Math.max(0, Math.sin(t * 0.7 + g.a * 3)) * 0.16);
+          o.scale.setScalar(g.s);
+        }}
+      />
       {/* feed store */}
       <mesh position={[-w / 2 + 0.45, 0.35, padZ]} castShadow>
         <boxGeometry args={[0.7, 0.7, 0.6]} />
@@ -318,39 +352,104 @@ export function Hydroponics({ w, d, accent }: SP) {
 
 /* ───────────── Biofloc / RAS: circular tanks under a shade roof ───────────── */
 export function Biofloc({ w, d }: SP) {
-  const tanks = useMemo(() => {
-    const out: THREE.Matrix4[] = [];
-    const water: THREE.Matrix4[] = [];
-    const cols = Math.max(1, Math.floor(w / 1.45));
-    const rows = Math.max(1, Math.floor(d / 1.45));
-    for (let i = 0; i < cols; i++)
-      for (let j = 0; j < rows; j++) {
-        const x = -w / 2 + (w / cols) * (i + 0.5);
-        const z = -d / 2 + (d / rows) * (j + 0.5);
-        out.push(mat(x, 0.22, z));
-        water.push(mat(x, 0.4, z));
-      }
-    return { out, water };
-  }, [w, d]);
+  // Two 23 m³ tanks per unit, as in the seabass ROI document
+  const R = Math.min(w / 4, d / 2) * 0.82;
+  const tanks = useMemo(() => [-w * 0.24, w * 0.24], [w]);
+  const n = 16;
   return (
     <group>
       <Ground w={w} d={d} tex={concreteTex()} color="#E3DED4" />
-      <Instanced matrices={tanks.out}>
-        <cylinderGeometry args={[0.58, 0.58, 0.44, 28, 1, true]} />
-        <meshStandardMaterial color="#2B5F9E" roughness={0.6} side={THREE.DoubleSide} />
-      </Instanced>
-      <Instanced matrices={tanks.water} castShadow={false}>
-        <cylinderGeometry args={[0.56, 0.56, 0.02, 28]} />
-        <meshPhysicalMaterial color="#2E6E62" roughness={0.04} metalness={0.05} clearcoat={1} clearcoatRoughness={0.02} envMapIntensity={1.8} />
-      </Instanced>
-      <Posts w={w} d={d} h={1.3} every={1.6} color="#7D858B" />
+      {tanks.map((x) => (
+        <group key={x} position={[x, 0, 0]}>
+          <mesh position-y={0.24} castShadow receiveShadow>
+            <cylinderGeometry args={[R, R, 0.48, 40, 1, true]} />
+            <meshStandardMaterial color="#2B6F9E" roughness={0.5} side={THREE.DoubleSide} />
+          </mesh>
+          <mesh position-y={0.48} rotation-x={Math.PI / 2}>
+            <torusGeometry args={[R, 0.03, 8, 40]} />
+            <meshStandardMaterial color="#E8EEF0" roughness={0.4} />
+          </mesh>
+          <mesh position-y={0.38} rotation-x={-Math.PI / 2} receiveShadow>
+            <circleGeometry args={[R * 0.98, 40]} />
+            <meshPhysicalMaterial color="#2F93A3" roughness={0.05} clearcoat={1} clearcoatRoughness={0.03} envMapIntensity={1.7} />
+          </mesh>
+          <mesh position={[0, 0.62, 0]}>
+            <cylinderGeometry args={[0.02, 0.02, 0.6, 8]} />
+            <meshStandardMaterial color="#F4F4F0" />
+          </mesh>
+        </group>
+      ))}
+      <Moving
+        count={n}
+        geometry={fishGeo}
+        material={fishMat}
+        place={(i, t, o) => {
+          const side = i % 2;
+          const a = (i / n) * Math.PI * 4 + t * (0.35 + (i % 3) * 0.06) * (side ? -1 : 1);
+          const r = R * (0.45 + ((i * 7) % 5) * 0.09);
+          o.position.set(tanks[side] + Math.cos(a) * r, 0.385 + Math.sin(t * 1.4 + i) * 0.012, Math.sin(a) * r);
+          o.rotation.set(0, -a + (side ? Math.PI / 2 : -Math.PI / 2) + Math.sin(t * 5 + i) * 0.15, 0);
+          o.scale.setScalar(1);
+        }}
+      />
+      <Moving
+        count={24}
+        geometry={bubbleGeo}
+        material={bubbleMat}
+        place={(i, t, o) => {
+          const k = (t * 0.8 + i * 0.37) % 1;
+          const a = i * 2.4;
+          o.position.set(tanks[i % 2] + Math.cos(a) * R * 0.2 * (0.3 + k), 0.38 + k * 0.05, Math.sin(a) * R * 0.2 * (0.3 + k));
+          o.rotation.set(0, 0, 0);
+          o.scale.setScalar(0.4 + (1 - k) * 0.9);
+        }}
+      />
+      <Posts w={w} d={d} h={1.3} every={2} color="#7D858B" />
       <mesh position={[0, 1.32, 0]}>
         <boxGeometry args={[w, 0.02, d]} />
-        <meshStandardMaterial color="#244D3A" transparent opacity={0.5} side={THREE.DoubleSide} depthWrite={false} />
+        <meshStandardMaterial color="#2E6A4C" transparent opacity={0.26} side={THREE.DoubleSide} depthWrite={false} />
       </mesh>
-      <mesh position={[w / 2 - 0.35, 0.3, d / 2 - 0.3]} castShadow>
-        <boxGeometry args={[0.5, 0.6, 0.4]} />
-        <meshStandardMaterial color="#D6D0C2" />
+    </group>
+  );
+}
+
+/* ───────────── Mud crab: glass-walled room with vertical box racks ───────────── */
+export function CrabHouse({ w, d, accent }: SP) {
+  const H = 0.95;
+  const boxes = useMemo(() => {
+    const blue: THREE.Matrix4[] = [];
+    const lit: THREE.Matrix4[] = [];
+    for (let x = 0; x < 6; x++)
+      for (let z = 0; z < 2; z++)
+        for (let y = 0; y < 4; y++) (((x + y * 2 + z) % 4 ? blue : lit) as THREE.Matrix4[]).push(mat(-w * 0.36 + (x * w * 0.62) / 5, 0.2 + y * 0.18, (z - 0.5) * d * 0.44));
+    return { blue, lit };
+  }, [w, d]);
+  return (
+    <group>
+      <mesh position-y={0.04} receiveShadow castShadow>
+        <boxGeometry args={[w, 0.08, d]} />
+        <meshStandardMaterial map={concreteTex()} color="#E3DED4" />
+      </mesh>
+      <Instanced matrices={boxes.blue}>
+        <boxGeometry args={[w * 0.105, 0.14, d * 0.26]} />
+        <meshStandardMaterial color="#3E93A3" roughness={0.35} />
+      </Instanced>
+      <Instanced matrices={boxes.lit}>
+        <boxGeometry args={[w * 0.105, 0.14, d * 0.26]} />
+        <meshStandardMaterial color={accent} roughness={0.5} />
+      </Instanced>
+      <mesh position={[w * 0.4, 0.33, 0]} castShadow>
+        <cylinderGeometry args={[0.13, 0.13, 0.5, 20]} />
+        <meshStandardMaterial color="#2B6F9E" roughness={0.4} />
+      </mesh>
+      <mesh position-y={H / 2 + 0.08}>
+        <boxGeometry args={[w * 0.98, H, d * 0.96]} />
+        <meshPhysicalMaterial color="#DDF3F1" transparent opacity={0.2} roughness={0.05} clearcoat={1} envMapIntensity={1.8} side={THREE.DoubleSide} depthWrite={false} />
+      </mesh>
+      <Posts w={w * 0.98} d={d * 0.96} h={H + 0.08} every={0.65} color="#F1F3F1" r={0.018} />
+      <mesh position-y={H + 0.1} castShadow>
+        <boxGeometry args={[w * 1.04, 0.04, d * 1.06]} />
+        <meshStandardMaterial color="#4F6B47" metalness={0.3} roughness={0.5} />
       </mesh>
     </group>
   );
@@ -526,6 +625,8 @@ export function Structure({ model, ...p }: SP & { model: ModelKey }) {
   switch (model) {
     case 'goat':
       return <GoatShed {...p} />;
+    case 'crab':
+      return <CrabHouse {...p} />;
     case 'polyhouse':
       return <Polyhouse {...p} />;
     case 'hydroponics':

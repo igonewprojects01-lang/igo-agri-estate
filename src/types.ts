@@ -1,4 +1,4 @@
-export type ModelKey = 'goat' | 'polyhouse' | 'hydroponics' | 'biofloc' | 'mushroom' | 'orchard' | 'trees' | 'field';
+export type ModelKey = 'goat' | 'crab' | 'polyhouse' | 'hydroponics' | 'biofloc' | 'mushroom' | 'orchard' | 'trees' | 'field';
 
 export interface Plot {
   id: string;
@@ -88,7 +88,7 @@ export interface Preset {
 
 export type Scenario = 'conservative' | 'base' | 'optimistic';
 export type ShareModel = 'self' | 'igo80' | 'igo70';
-export type ViewMode = 'plan' | 'estate3d' | '3d' | '2d' | 'heat';
+export type ViewMode = 'plan' | 'estate3d' | '3d' | '2d' | 'heat' | 'prices';
 
 /** projectId -> quantity, insertion order = placement priority */
 export type Selections = Record<string, number>;

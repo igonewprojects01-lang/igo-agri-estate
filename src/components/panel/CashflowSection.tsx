@@ -6,9 +6,9 @@ import { formatINR, formatINRAxis, formatINRShort, formatMonths } from '../../ut
 
 type Tab = 'breakeven' | 'sharing' | 'land';
 const TABS: { key: Tab; label: string }[] = [
-  { key: 'breakeven', label: 'Cumulative vs Investment' },
-  { key: 'sharing', label: 'Profit Sharing' },
-  { key: 'land', label: 'Wealth & Land' },
+  { key: 'breakeven', label: 'Break-even' },
+  { key: 'sharing', label: 'Profit split' },
+  { key: 'land', label: 'Land growth' },
 ];
 
 const C = { profit: '#11523F', invest: '#D4AF37', land: '#7A8B99', igo: '#C9B48A', wealth: '#062C22', grid: 'rgba(6,44,34,0.08)' };
@@ -37,12 +37,11 @@ export function CashflowSection() {
   const yearRows = f.rows.filter((r) => r.year > 0);
 
   return (
-    <section className="mt-6 px-4" data-testid="cashflow">
-      <div className="glass rounded-3xl p-4">
+    <section data-testid="cashflow">
+      <div className="rounded-2xl border border-white/80 bg-white/75 p-4">
         <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
           <div>
-            <div className="eyebrow text-gold-600">Multi-Year Cashflow</div>
-            <h2 className="font-display text-lg font-bold">5-Year projection</h2>
+            <h2 className="font-display text-lg font-bold">5-year projection</h2>
           </div>
           <div className="text-right text-xs">
             <div className="text-forest-900/50">Break-even on total investment</div>
@@ -117,9 +116,9 @@ export function CashflowSection() {
         </div>
 
         <div className="mt-4 overflow-x-auto">
-          <table className="num w-full text-right text-xs" data-testid="year-table">
+          <table className="num w-full min-w-[520px] text-right text-[13px]" data-testid="year-table">
             <thead>
-              <tr className="text-[10px] uppercase tracking-wider text-forest-900/45">
+              <tr className="text-xs text-forest-900/65">
                 <th className="py-1.5 text-left font-semibold">Year</th>
                 <th className="font-semibold">Investor Profit</th>
                 <th className="font-semibold">IGO Share</th>
@@ -141,7 +140,7 @@ export function CashflowSection() {
               ))}
             </tbody>
           </table>
-          <p className="mt-2 text-[10px] leading-snug text-forest-900/45">
+          <p className="mt-2 text-xs leading-snug text-forest-900/65">
             Net position = cumulative investor profit − total investment (land retained separately). Land appreciation assumed at the plot’s yearly rate. Projections are estimates, not guaranteed returns.
           </p>
         </div>

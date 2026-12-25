@@ -1,12 +1,13 @@
 import { motion } from 'framer-motion';
-import { Component, lazy, Suspense, useMemo, useRef, type ReactNode } from 'react';
+import { Component, lazy, Suspense, useRef, type ReactNode } from 'react';
 import { ESTATE_PLOTS, ESTATE_TOTAL_CENTS, ESTATE_TOTAL_SQFT, GST_PCT, RATE_PER_SQFT, RATE_WITH_GST, plotCommercials } from '../../data/estatePlan';
 import { SHARE_MODELS } from '../../data/projectsData';
 import { projectMetrics } from '../../engine/finance';
 import { useEstateStore } from '../../store/useEstateStore';
-import type { Plot, Project, ViewMode } from '../../types';
+import type { Plot, ViewMode } from '../../types';
 import { formatINR, formatMonths, formatNum } from '../../utils/format';
 import { ESTATE_EXT } from '../canvas/estateGeometry';
+import { FarmBackdrop, ProjectScene } from '../farmArt';
 
 const Estate3D = lazy(() => import('../canvas/Estate3D'));
 
@@ -74,8 +75,6 @@ function Arrow() {
   );
 }
 
-const CAT_ORDER = ['Polyhouse', 'Open Cultivation', 'Livestock & Units', 'Aquaculture'];
-
 const STEPS: { title: string; text: string; icon: ReactNode }[] = [
   {
     title: 'Choose your plot',
@@ -84,7 +83,7 @@ const STEPS: { title: string; text: string; icon: ReactNode }[] = [
   },
   {
     title: 'Add projects that fit',
-    text: 'Pick from IGO projects with ROI documents. The planner places each unit on the plot and stops you when the land is full.',
+    text: 'Pick goat, seabass or mud crab units. The planner places each one on the plot to scale and tells you when the land is full.',
     icon: null,
   },
   {
@@ -112,20 +111,6 @@ export function Landing() {
   };
   const jump = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
-  const cats = useMemo(() => {
-    const groups = new Map<string, { p: Project; roi: number; payback: number | null; profit: number }[]>();
-    for (const p of projects) {
-      const m = projectMetrics(p, 'base', 'self');
-      const list = groups.get(p.category) ?? [];
-      list.push({ p, roi: m.roiPct, payback: m.paybackMonths, profit: m.avgInvestor });
-      groups.set(p.category, list);
-    }
-    return [...groups.entries()]
-      .sort((a, b) => (CAT_ORDER.indexOf(a[0]) + 99) % 99 - ((CAT_ORDER.indexOf(b[0]) + 99) % 99))
-      .map(([name, list]) => ({ name, count: list.length, top: list.sort((a, b) => b.roi - a.roi).slice(0, 4) }));
-  }, [projects]);
-  const maxRoi = Math.max(...cats.flatMap((c) => c.top.map((t) => t.roi)), 1);
-
   const plotId = useEstateStore((s) => s.plotId);
   const selections = useEstateStore((s) => s.selections);
   const planned = (p: Plot) => Object.values((p.id === plotId ? selections : plans[p.id]?.selections) ?? {}).reduce((a, b) => a + b, 0);
@@ -135,7 +120,7 @@ export function Landing() {
     { v: String(ESTATE_TOTAL_CENTS), l: 'cents in all' },
     { v: formatNum(ESTATE_TOTAL_SQFT), l: 'sq.ft. of farmland' },
     { v: `₹${RATE_WITH_GST.toFixed(2)}`, l: `per sq.ft. incl. ${GST_PCT}% GST` },
-    { v: String(projects.length), l: 'projects to choose from' },
+    { v: String(projects.length), l: 'livestock and aqua projects' },
   ];
 
   return (
@@ -187,13 +172,13 @@ export function Landing() {
         <div className="pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-40 bg-gradient-to-t from-forest-950 to-transparent" />
 
         <div className="mx-auto flex min-h-[calc(100svh-66px)] max-w-[1240px] flex-col justify-end px-4 pb-8 pt-[38vh] sm:px-6 md:justify-center md:pt-16">
-          <motion.div initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, ease: 'easeOut' }} className="max-w-[560px]">
+          <motion.div initial={false} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, ease: 'easeOut' }} className="max-w-[560px]">
             <p className="mb-4 inline-flex items-center gap-2 rounded-full border border-gold-500/40 bg-forest-950/50 px-3 py-1 text-sm text-gold-300">
               <span className="h-1.5 w-1.5 rounded-full bg-gold-400" /> 7 plots · registered in your name
             </p>
             <h1 className="font-display text-[clamp(34px,5vw,54px)] font-bold leading-[1.05]">Farmland you own, with a working farm on it.</h1>
             <p className="mt-5 max-w-[52ch] text-[17px] leading-relaxed text-ivory/80">
-              Choose a plot in the IGO Agri Estate, add projects from IGO&rsquo;s ROI-backed list, and see the layout, cost and returns before you invest. IGO can build and run the farm for you.
+              Choose a plot in the IGO Agri Estate, add goat, seabass or mud crab units, and see the layout, cost and returns before you invest. IGO can build and run the farm for you.
             </p>
             <div className="mt-7 flex flex-wrap gap-3">
               <button onClick={() => open()} className="btn-gold min-h-[48px] px-6 text-base">
@@ -220,7 +205,7 @@ export function Landing() {
       </section>
 
       {/* ── plots ── */}
-      <section id="plots" className="scroll-mt-20 px-4 py-16 sm:px-6 md:py-24">
+      <section id="plots" className="scroll-mt-[65px] px-4 py-16 sm:px-6 md:py-24">
         <div className="mx-auto max-w-[1240px]">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div className="max-w-[620px]">
@@ -245,7 +230,7 @@ export function Landing() {
                   whileInView={{ opacity: 1, y: 0 }}
                   viewport={{ once: true, margin: '-40px' }}
                   transition={{ duration: 0.45, delay: i * 0.04 }}
-                  onClick={() => open(p.id, '3d')}
+                  onClick={() => open(p.id)}
                   className="group flex flex-col overflow-hidden rounded-2xl border border-forest-900/10 bg-white text-left shadow-[0_1px_0_rgba(22,29,20,0.04),0_12px_30px_-18px_rgba(22,29,20,0.35)] transition hover:-translate-y-0.5 hover:shadow-[0_18px_40px_-18px_rgba(22,29,20,0.45)]"
                   data-testid={`landing-plot-${p.id}`}
                 >
@@ -290,59 +275,52 @@ export function Landing() {
       </section>
 
       {/* ── projects ── */}
-      <section id="projects" className="scroll-mt-20 bg-forest-900 px-4 py-16 text-ivory sm:px-6 md:py-24">
+      <section id="projects" className="relative isolate scroll-mt-[65px] overflow-hidden px-4 py-16 sm:px-6 md:py-24">
+        <div className="absolute inset-0 -z-10">
+          <FarmBackdrop />
+        </div>
         <div className="mx-auto max-w-[1240px]">
-          <div className="max-w-[680px]">
-            <h2 className="font-display text-[clamp(30px,3.6vw,44px)] font-bold leading-[1.08]">{projects.length} farm projects, costed by IGO.</h2>
-            <p className="mt-3 text-[16px] leading-relaxed text-ivory/70">
-              The highest returns in each group are shown below, as average yearly profit on project cost over five years. Costs and profits come from IGO&rsquo;s project list and ROI documents.
-            </p>
+          <div className="glass-panel max-w-[640px] p-6">
+            <h2 className="font-display text-[clamp(30px,3.6vw,44px)] font-bold leading-[1.08]">Livestock and aquaculture, costed by IGO.</h2>
+            <p className="mt-3 text-[16px] leading-relaxed text-forest-900/80">Each unit has a fixed size, so you can see exactly how it sits on your plot. Costs and profits come from IGO&rsquo;s ROI documents.</p>
           </div>
-
-          <div className="mt-10 grid grid-cols-1 gap-4 md:grid-cols-2">
-            {cats.map((c) => (
-              <div key={c.name} className="rounded-2xl border border-white/10 bg-forest-950/40 p-5">
-                <div className="flex items-baseline justify-between gap-3">
-                  <h3 className="font-display text-xl font-bold">{c.name}</h3>
-                  <span className="text-sm text-ivory/55">{c.count} projects</span>
-                </div>
-                <ul className="mt-4 space-y-3">
-                  {c.top.map(({ p, roi, payback }) => (
-                    <li key={p.id}>
-                      <div className="flex items-baseline justify-between gap-3 text-[15px]">
-                        <span className="truncate font-medium">{p.name}</span>
-                        <span className="num shrink-0 font-semibold text-gold-300">{Math.round(roi)}% / yr</span>
-                      </div>
-                      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/10">
-                        <motion.div
-                          className="h-full rounded-full bg-gradient-to-r from-gold-500 to-gold-300"
-                          initial={{ width: 0 }}
-                          whileInView={{ width: `${Math.max(4, (roi / maxRoi) * 100)}%` }}
-                          viewport={{ once: true }}
-                          transition={{ duration: 0.8, ease: 'easeOut' }}
-                        />
-                      </div>
-                      <div className="num mt-1 text-[13px] text-ivory/55">
-                        Cost {formatINR(p.cost)}
-                        {p.exGst ? ' excl. GST' : ''} · payback {formatMonths(payback)}
-                        {p.areaModule ? ' · per 5-cent module' : ''}
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
+          <div className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+            {[...projects].sort((a, b) => b.category.localeCompare(a.category)).map((p) => {
+              const m = projectMetrics(p, 'base', 'self');
+              return (
+                <article key={p.id} className="glass-panel flex flex-col overflow-hidden" data-testid={`landing-project-${p.id}`}>
+                  <div className="h-[215px]">
+                    <ProjectScene model={p.model} />
+                  </div>
+                  <div className="flex flex-1 flex-col p-5">
+                    <h3 className="font-display text-[22px] font-bold">{p.name}</h3>
+                    <p className="mt-1.5 flex-1 text-[15px] leading-relaxed text-forest-900/80">{p.description}</p>
+                    <dl className="num mt-4 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-forest-900/15 pt-4">
+                      {[
+                        [p.exGst ? 'Cost, plus GST' : 'Cost', formatINR(p.cost)],
+                        ['Profit a year', formatINR(m.avgInvestor)],
+                        ['Space needed', `${formatNum(p.widthFt * p.depthFt)} sq.ft.`],
+                        ['Payback on project', formatMonths(m.paybackMonths)],
+                      ].map(([k, v]) => (
+                        <div key={k}>
+                          <dt className="text-[13px] text-forest-900/70">{k}</dt>
+                          <dd className="text-[17px] font-semibold">{v}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </div>
+                </article>
+              );
+            })}
           </div>
-          <div className="mt-8">
-            <button onClick={() => open()} className="btn-gold min-h-[48px] px-6 text-base">
-              Browse all {projects.length} projects <Arrow />
-            </button>
-          </div>
+          <button onClick={() => open()} className="btn-gold mt-7 min-h-[48px] px-6 text-base">
+            Place them on a plot <Arrow />
+          </button>
         </div>
       </section>
 
       {/* ── how it works ── */}
-      <section id="how" className="scroll-mt-20 px-4 py-16 sm:px-6 md:py-24">
+      <section id="how" className="scroll-mt-[65px] px-4 py-16 sm:px-6 md:py-24">
         <div className="mx-auto max-w-[1240px]">
           <h2 className="max-w-[620px] font-display text-[clamp(30px,3.6vw,44px)] font-bold leading-[1.08]">From bare land to a proposal in three steps.</h2>
           <div className="relative mt-10 grid grid-cols-1 gap-4 md:grid-cols-3">
@@ -372,7 +350,7 @@ export function Landing() {
       </section>
 
       {/* ── ownership models ── */}
-      <section id="models" className="scroll-mt-20 bg-[#E9E4D6] px-4 py-16 sm:px-6 md:py-24">
+      <section id="models" className="scroll-mt-[65px] bg-[#E9E4D6] px-4 py-16 sm:px-6 md:py-24">
         <div className="mx-auto max-w-[1240px]">
           <div className="max-w-[640px]">
             <h2 className="font-display text-[clamp(30px,3.6vw,44px)] font-bold leading-[1.08]">Run it yourself, or let IGO run it.</h2>

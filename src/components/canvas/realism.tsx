@@ -1,4 +1,4 @@
-import { Environment, Lightformer, Sky, SoftShadows } from '@react-three/drei';
+import { Environment, Lightformer, Sky } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Bloom, EffectComposer, N8AO, SMAA, ToneMapping, Vignette } from '@react-three/postprocessing';
 import { ToneMappingMode } from 'postprocessing';
@@ -560,7 +560,6 @@ export function SceneLighting({ time, ext, center = [0, 0, 0], quality }: { time
         shadow-camera-near={1}
         shadow-camera-far={dist * 2 + ext * 2}
       />
-      {quality === 'cinematic' && <SoftShadows size={14} samples={12} focus={0.55} />}
       <Environment resolution={256} frames={1} key={time}>
         <color attach="background" args={[T.hemiSky]} />
         <Lightformer form="rect" intensity={T.sunI * 2.2} color={T.sun} position={dir.clone().multiplyScalar(10).toArray()} scale={[5, 5, 1]} target={[0, 0, 0]} />

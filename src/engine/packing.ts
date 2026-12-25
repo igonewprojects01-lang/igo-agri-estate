@@ -1,4 +1,4 @@
-﻿import { M_TO_FT } from '../data/estatePlan';
+import { M_TO_FT } from '../data/estatePlan';
 import { INFRA_RESERVE_PCT, SQFT_PER_ACRE } from '../data/projectsData';
 import type { LayoutResult, PlacedUnit, Plot, Project, Rect, Selections, SiteGeometry } from '../types';
 
@@ -54,7 +54,7 @@ function distToBoundary(x: number, y: number, p: V[]) {
   return d;
 }
 
-/** Part of the polygon with y â‰¤ t (Sutherlandâ€“Hodgman against one half-plane). */
+/** Part of the polygon with y ≤ t (Sutherland–Hodgman against one half-plane). */
 export function clipBelow(p: V[], t: number): V[] {
   const out: V[] = [];
   for (let i = 0; i < p.length; i++) {
@@ -372,8 +372,8 @@ export function fitsOnEmpty(plot: Plot, projects: Project[], projectId: string):
 }
 
 /**
- * Frees space for one more unit of `projectId` by taking out other units â€”
- * crop modules from the most-planted crop first â€” until it fits.
+ * Frees space for one more unit of `projectId` by taking out other units —
+ * crop modules from the most-planted crop first — until it fits.
  * Returns null when it cannot fit even on the bare plot.
  */
 export function makeRoomFor(plot: Plot, projects: Project[], selections: Selections, projectId: string) {

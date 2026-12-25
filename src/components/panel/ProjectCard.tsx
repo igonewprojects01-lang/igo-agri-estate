@@ -1,12 +1,17 @@
-import { motion } from 'framer-motion';
-import { memo, useEffect, useMemo, useRef } from 'react';
+import { memo, useMemo } from 'react';
 import { projectMetrics } from '../../engine/finance';
 import { fits, fitsOnEmpty, maxAdditional } from '../../engine/packing';
 import { usePlot } from '../../store/selectors';
 import { useEstateStore } from '../../store/useEstateStore';
 import type { Project } from '../../types';
-import { formatINR, formatMonths, formatNum, formatPct } from '../../utils/format';
-import { IconMinus, IconPlus, IconSheet } from '../icons';
+import { formatINR, formatMonths, formatNum } from '../../utils/format';
+import { ProjectScene } from '../farmArt';
+import { IconMinus, IconPlus } from '../icons';
+
+/** On phones the layout sits above the list, so bring it into view after adding. */
+const showLayout = () => {
+  if (window.innerWidth < 1024) document.getElementById('estate-layout')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+};
 
 export const ProjectCard = memo(function ProjectCard({ project }: { project: Project }) {
   const plot = usePlot();
@@ -14,13 +19,10 @@ export const ProjectCard = memo(function ProjectCard({ project }: { project: Pro
   const selections = useEstateStore((s) => s.selections);
   const scenario = useEstateStore((s) => s.scenario);
   const share = useEstateStore((s) => s.share);
-  const highlighted = useEstateStore((s) => s.highlightProjectId === project.id);
   const addUnit = useEstateStore((s) => s.addUnit);
   const removeUnit = useEstateStore((s) => s.removeUnit);
-  const removeProject = useEstateStore((s) => s.removeProject);
-  const highlightProject = useEstateStore((s) => s.highlightProject);
+  const makeRoom = useEstateStore((s) => s.makeRoom);
   const openDrawer = useEstateStore((s) => s.openDrawer);
-  const ref = useRef<HTMLDivElement>(null);
 
   const qty = selections[project.id] ?? 0;
   const m = useMemo(() => projectMetrics(project, scenario, share), [project, scenario, share]);
@@ -28,116 +30,81 @@ export const ProjectCard = memo(function ProjectCard({ project }: { project: Pro
   const more = useMemo(() => (qty > 0 && canAdd ? maxAdditional(plot, projects, selections, project.id, 99) : 0), [qty, canAdd, plot, projects, selections, project.id]);
   // When it does not fit: is the plot just full (room can be made), or is the unit too big for this plot?
   const plotFull = useMemo(() => !canAdd && fitsOnEmpty(plot, projects, project.id), [canAdd, plot, projects, project.id]);
-  const makeRoom = useEstateStore((s) => s.makeRoom);
-  const area = project.widthFt * project.depthFt;
+  const add = () => {
+    addUnit(project.id);
+    showLayout();
+  };
 
-  useEffect(() => {
-    if (highlighted) ref.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  }, [highlighted]);
+  const facts: [string, string][] = [
+    [project.exGst ? 'Cost + GST' : 'Cost', formatINR(project.cost)],
+    ['Profit a year', formatINR(m.avgInvestor)],
+    ['Payback', formatMonths(m.paybackMonths)],
+  ];
 
   return (
-    <motion.div
-      ref={ref}
-      layout
-      data-testid={`card-${project.id}`}
-      onMouseEnter={() => qty > 0 && highlightProject(project.id)}
-      className={`relative scroll-mb-6 scroll-mt-4 rounded-2xl border bg-white/80 p-3.5 [@media(min-height:880px)]:scroll-mt-[380px] transition-shadow ${highlighted ? 'border-transparent shadow-gold' : qty > 0 ? 'border-forest-700/30 shadow-glass' : 'border-forest-900/10 hover:shadow-glass'}`}
-    >
-      <div className="flex items-start gap-3">
-        <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: project.accent }} />
+    <article data-testid={`card-${project.id}`} className={`overflow-hidden rounded-2xl border bg-white/75 transition ${qty > 0 ? 'border-forest-700/60 ring-2 ring-forest-700/25' : 'border-white/80 hover:bg-white/90'}`}>
+      <div className="flex items-center gap-3 p-2.5">
+        <div className="h-[76px] w-[92px] shrink-0 overflow-hidden rounded-xl">
+          <ProjectScene model={project.model} />
+        </div>
         <div className="min-w-0 flex-1">
-          <h3 className="truncate text-[15px] font-semibold leading-snug">{project.name}</h3>
-          <div className="num mt-0.5 text-xs text-forest-900/50">
-            {project.areaModule ? `${formatNum(area / 435.6)}-cent module · ${formatNum(area)} sq.ft.` : `${formatNum(area)} sq.ft. · ${formatNum(project.widthFt)} × ${formatNum(project.depthFt)} ft`}
-          </div>
+          <h3 className="text-[16px] font-semibold leading-snug">{project.name}</h3>
+          <p className="num mt-0.5 text-[13px] leading-snug text-forest-900/70">
+            {project.category}, {formatNum(project.widthFt)} × {formatNum(project.depthFt)} ft
+          </p>
         </div>
-        <div className="shrink-0 text-right">
-          <div className="num text-[17px] font-semibold leading-none text-forest-700">{formatPct(m.roiPct)}</div>
-          <div className="mt-1 text-[11px] text-forest-900/45">a year</div>
-        </div>
-      </div>
-
-      <div className="num mt-3 grid grid-cols-3 gap-2 text-[13px]">
-        <div className="min-w-0">
-          <div className="text-[11px] text-forest-900/45">{project.exGst ? 'Cost excl. GST' : 'Cost'}</div>
-          <div className="truncate font-medium">{formatINR(project.cost)}</div>
-        </div>
-        <div className="min-w-0">
-          <div className="text-[11px] text-forest-900/45">Profit a year</div>
-          <div className="truncate font-medium">{formatINR(m.avgInvestor)}</div>
-        </div>
-        <div className="min-w-0">
-          <div className="text-[11px] text-forest-900/45">Payback</div>
-          <div className="truncate font-medium">{formatMonths(m.paybackMonths)}</div>
-        </div>
-      </div>
-
-      {!canAdd && qty === 0 && (
-        <div className={`mt-3 rounded-lg px-3 py-2 text-xs ${plotFull ? 'bg-amber-50 text-amber-800' : 'bg-red-50 text-red-700'}`} data-testid={plotFull ? `full-${project.id}` : `nofit-${project.id}`}>
-          {plotFull ? 'This plot is full. Make room to add it.' : 'Insufficient land area on this plot.'}
-        </div>
-      )}
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        {qty === 0 ? (
-          plotFull ? (
-            <button
-              onClick={() => makeRoom(project.id)}
-              data-testid={`makeroom-${project.id}`}
-              title="Removes crop modules from this plot until this unit fits"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-amber-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-amber-700 active:scale-[0.98]"
-            >
-              <IconPlus width={14} height={14} /> Make room &amp; add
+        {qty > 0 ? (
+          <div className="inline-flex shrink-0 items-center rounded-xl bg-forest-900 text-ivory">
+            <button onClick={() => removeUnit(project.id)} className="grid h-11 w-9 place-items-center rounded-l-xl hover:bg-white/10" aria-label={`Remove one ${project.name} unit`} data-testid={`dec-${project.id}`}>
+              <IconMinus />
             </button>
-          ) : (
-            <button
-              onClick={() => addUnit(project.id)}
-              disabled={!canAdd}
-              data-testid={`add-${project.id}`}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-forest-900 px-3.5 py-2 text-xs font-semibold text-ivory transition hover:bg-forest-800 active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-forest-900/25"
-            >
-              <IconPlus width={14} height={14} /> Add to plot
-            </button>
-          )
-        ) : (
-          <>
-            <div className="inline-flex items-center rounded-xl bg-forest-900 p-1 text-ivory">
-              <button onClick={() => removeUnit(project.id)} className="grid h-7 w-7 place-items-center rounded-lg hover:bg-white/10" aria-label="Remove one unit" data-testid={`dec-${project.id}`}>
-                <IconMinus width={14} height={14} />
-              </button>
-              <span className="num w-8 text-center text-sm font-semibold" data-testid={`qty-${project.id}`}>
-                {qty}
-              </span>
-              <button
-                onClick={() => addUnit(project.id)}
-                disabled={!canAdd}
-                className="grid h-7 w-7 place-items-center rounded-lg hover:bg-white/10 disabled:opacity-30"
-                aria-label="Add one unit"
-                data-testid={`inc-${project.id}`}
-              >
-                <IconPlus width={14} height={14} />
-              </button>
-            </div>
-            <span className={`num text-[11px] ${canAdd ? 'text-forest-900/50' : plotFull ? 'font-semibold text-amber-700' : 'font-semibold text-red-700'}`}>
-              {canAdd ? `room for ${more >= 99 ? '99+' : more} more` : plotFull ? 'Plot full' : 'Insufficient Land Area'}
+            <span className="num w-5 text-center font-semibold" data-testid={`qty-${project.id}`}>
+              {qty}
             </span>
-            {plotFull && (
-              <button onClick={() => makeRoom(project.id)} className="rounded-lg px-2 py-1 text-[11px] font-semibold text-amber-700 hover:bg-amber-50" data-testid={`makeroom-${project.id}`}>
-                Make room
-              </button>
-            )}
-            <button onClick={() => removeProject(project.id)} className="ml-auto rounded-lg px-2 py-1 text-[11px] font-medium text-forest-900/55 hover:bg-forest-900/5 hover:text-red-700" data-testid={`remove-${project.id}`}>
-              Remove
+            <button onClick={add} disabled={!canAdd} className="grid h-11 w-9 place-items-center rounded-r-xl hover:bg-white/10 disabled:opacity-35" aria-label={`Add one ${project.name} unit`} data-testid={`inc-${project.id}`}>
+              <IconPlus />
             </button>
-          </>
+          </div>
+        ) : canAdd ? (
+          <button onClick={add} data-testid={`add-${project.id}`} aria-label={`Add ${project.name} to ${plot.label}`} className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-forest-900 px-4 text-sm font-semibold text-ivory transition hover:bg-forest-800 active:scale-[0.97]">
+            <IconPlus /> Add
+          </button>
+        ) : null}
+      </div>
+      <dl className="num grid grid-cols-3 gap-2 border-t border-forest-900/10 px-3 py-2">
+        {facts.map(([k, v]) => (
+          <div key={k} className="min-w-0">
+            <dt className="text-xs text-forest-900/70">{k}</dt>
+            <dd className="text-[15px] font-semibold">{v}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className="num flex min-h-[36px] items-center justify-between gap-3 px-3 pb-1.5 text-[13px]">
+        {qty > 0 ? (
+          <span className="text-forest-900/75">{canAdd ? `Room for ${more} more on ${plot.label}` : `No room for more on ${plot.label}`}</span>
+        ) : canAdd ? (
+          <span className="text-forest-900/75">Fits on {plot.label}</span>
+        ) : plotFull ? (
+          <button
+            onClick={() => {
+              makeRoom(project.id);
+              showLayout();
+            }}
+            data-testid={`makeroom-${project.id}`}
+            title="Removes other units from this plot until this one fits"
+            className="min-h-[36px] rounded-lg bg-gold-300/70 px-3 font-semibold text-forest-950 hover:bg-gold-300"
+          >
+            {plot.label} is full: make room
+          </button>
+        ) : (
+          <span className="font-medium text-red-800" data-testid={`nofit-${project.id}`}>
+            Too large for {plot.label}
+          </span>
         )}
-        <button
-          onClick={() => openDrawer(project.id)}
-          className={`${qty === 0 ? 'ml-auto' : ''} inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-gold-500/60 px-3 py-2 text-xs font-semibold text-forest-800 transition hover:bg-gold-500/10`}
-          data-testid={`roi-${project.id}`}
-        >
-          <IconSheet width={14} height={14} /> ROI details
+        <button onClick={() => openDrawer(project.id)} className="min-h-[36px] shrink-0 rounded-md font-semibold text-forest-700 underline decoration-forest-700/30 underline-offset-4 hover:decoration-forest-700" data-testid={`roi-${project.id}`}>
+          ROI details
         </button>
       </div>
-    </motion.div>
+    </article>
   );
 });

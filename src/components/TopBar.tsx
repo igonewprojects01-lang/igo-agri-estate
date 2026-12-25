@@ -46,7 +46,7 @@ function MoreMenu() {
   const item = 'flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm text-forest-900 hover:bg-forest-900/[0.05]';
   return (
     <div className="relative" ref={ref}>
-      <button onClick={() => setOpen((v) => !v)} className="btn-ghost h-10 w-10 justify-center px-0" aria-label="More options" aria-expanded={open} data-testid="more-btn">
+      <button onClick={() => setOpen((v) => !v)} className="btn-glass h-10 w-10 justify-center px-0" aria-label="More options" aria-expanded={open} data-testid="more-btn">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
           <circle cx="5" cy="12" r="1.8" />
           <circle cx="12" cy="12" r="1.8" />
@@ -87,9 +87,6 @@ function MoreMenu() {
 }
 
 export function TopBar() {
-  const plots = useEstateStore((s) => s.plots);
-  const plotId = useEstateStore((s) => s.plotId);
-  const setPlot = useEstateStore((s) => s.setPlot);
   const plot = usePlot();
   const layout = useLayout();
   const finance = useFinance();
@@ -110,45 +107,22 @@ export function TopBar() {
   }
 
   return (
-    <header className="relative z-20 shrink-0 border-b border-white/10 bg-forest-950 text-ivory">
-      <div className="flex items-center gap-3 px-4 py-2.5 lg:gap-5">
+    <header className="glass-panel relative z-30 mx-3 mt-3 shrink-0 text-forest-950">
+      <div className="flex items-center gap-3 px-3 py-2 lg:gap-5">
         <button className="flex shrink-0 items-center gap-3 text-left" onClick={() => useEstateStore.getState().setPage('home')} title="Back to the estate home page" data-testid="home-btn">
           <span className="h-9 w-[88px] overflow-hidden rounded-lg bg-white ring-1 ring-gold-500/60">
             <img src={`${import.meta.env.BASE_URL}igo-logo.jpeg`} alt="IGO Group logo" className="h-full w-full object-cover" style={{ objectPosition: '50% 52%' }} />
           </span>
-          <span className="hidden leading-tight xl:block">
+          <span className="hidden leading-tight sm:block">
             <span className="block font-display text-[17px] font-bold">Agri Estate planner</span>
-            <span className="block text-xs text-ivory/50">IGO Agri Techfarms</span>
+            <span className="block text-xs text-forest-900/65">IGO Agri Techfarms</span>
           </span>
         </button>
 
-        <div className="min-w-0 flex-1 overflow-x-auto">
-          <div className="seg bg-white/[0.06]" role="tablist" aria-label="Choose a plot">
-            {plots.map((p) => {
-              const active = p.id === plotId;
-              return (
-                <button
-                  key={p.id}
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setPlot(p.id)}
-                  title={p.cents ? `${p.label} · ${p.cents} cents` : p.label}
-                  className={`seg-btn px-3 py-2 text-[13px] ${active ? 'text-forest-950' : 'text-ivory/70 hover:text-ivory'}`}
-                  data-testid={`plot-${p.id}`}
-                >
-                  {active && <motion.span layoutId="plot-pill" className="absolute inset-0 rounded-lg bg-gold-400" transition={{ type: 'spring', stiffness: 500, damping: 38 }} />}
-                  <span className="relative flex items-center gap-1.5">
-                    {p.number ? `Plot ${p.number}` : p.label}
-                    {p.cents && <span className={`num text-[11px] ${active ? 'text-forest-950/65' : 'text-ivory/40'}`}>{p.cents}¢</span>}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        <div className="flex-1" />
 
         <div className="flex shrink-0 items-center gap-2">
-          <button className="btn-ghost h-10" onClick={() => useEstateStore.getState().setPresenting(true)} data-testid="present-btn" title="Full-screen tour of the estate for investors">
+          <button className="btn-glass h-10" onClick={() => useEstateStore.getState().setPresenting(true)} data-testid="present-btn" title="Full-screen tour of the estate for investors">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
               <path d="M8 5v14l11-7z" />
             </svg>

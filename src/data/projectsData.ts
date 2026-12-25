@@ -27,42 +27,8 @@ export function buildCatalog(sheetProjects: Project[]): Project[] {
 
 export const SEED_PROJECTS: Project[] = SHEET_PROJECTS;
 
-/**
- * Presets name a crop mix; the plot is filled with it round-robin
- * (one module of each in turn) until no more fit.
- */
+/** Every plot starts from bare land; clearing a plot reloads this. */
 export const PRESETS: Preset[] = [
-  {
-    id: 'flowers',
-    name: 'Polyhouse Flowers',
-    tagline: 'Dutch rose, gerbera & chrysanthemum under protected cultivation',
-    items: [
-      { projectId: 'dutch-rose', qty: 1 },
-      { projectId: 'gerbera', qty: 1 },
-      { projectId: 'chrysanthemum', qty: 1 },
-    ],
-  },
-  {
-    id: 'vegetables',
-    name: 'Pandal Vegetables',
-    tagline: 'Snake gourd, small onion & ridge gourd — year-round open cultivation',
-    items: [
-      { projectId: 'snake-gourd', qty: 1 },
-      { projectId: 'small-onion', qty: 1 },
-      { projectId: 'ridge-gourd', qty: 1 },
-    ],
-  },
-  {
-    id: 'integrated',
-    name: 'Integrated Farm',
-    tagline: 'Zucchini polyhouse, dragon fruit, seabass tanks & mud crab',
-    items: [
-      { projectId: 'yellow-zucchini', qty: 1 },
-      { projectId: 'dragon-fruit', qty: 1 },
-      { projectId: 'seabass-tank', qty: 1 },
-      { projectId: 'mud-crab', qty: 1 },
-    ],
-  },
   { id: 'custom', name: 'Custom Build', tagline: 'Start from bare land', items: [] },
 ];
 
@@ -79,4 +45,3 @@ export const SHARE_MODELS = {
 } as const;
 
 export const DEFAULT_PLOT_ID = 'plot3';
-export const DEFAULT_PRESET_ID = 'flowers';

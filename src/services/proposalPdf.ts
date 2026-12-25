@@ -187,8 +187,8 @@ export async function generateProposalPdf(input: ProposalInput) {
   doc.setTextColor(95, 105, 100);
   const notes = [
     'Notes',
-    '- Project figures come from the ROI documents linked in the IGO R&D project list sheet. Per-acre crops are offered in 5-cent modules (2,178 sq.ft.) with capital and profit scaled to match; aquaculture and livestock units use their documented size.',
-    '- Year 1-5 profits follow each ROI document (establishment years of perennial crops can be nil or negative). ROI / yr = average Year 1-5 investor profit / project cost.',
+    '- Project figures come from the ROI documents linked in the IGO R&D project list sheet. Each livestock and aquaculture unit uses its documented size, cost and profit.',
+    '- Year 1-5 profits follow each ROI document. ROI / yr = average Year 1-5 investor profit / project cost.',
     `- Land: INR 210 per sq.ft. + 18% GST (INR 247.80 per sq.ft.) as per the Agri Estate quotation; 1 cent = 435.60 sq.ft. 12% of the plot is kept for farm road, borewell line & utility. Land appreciation assumed at ${plot.appreciationPct}% per year.`,
     '- Projections are estimates for discussion and are not guaranteed returns. Actual results depend on site, climate, market prices and operations.',
   ];

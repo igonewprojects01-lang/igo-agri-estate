@@ -11,16 +11,16 @@ const TONES = {
 export function ToastHost() {
   const toast = useEstateStore((s) => s.toast);
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-6 z-[60] flex justify-center px-4">
+    <div className="pointer-events-none fixed inset-x-0 top-5 z-[95] flex justify-center px-4">
       <AnimatePresence>
         {toast && (
           <motion.div
             key={toast.id}
             role="status"
             data-testid="toast"
-            initial={{ opacity: 0, y: 16, scale: 0.97 }}
+            initial={{ opacity: 0, y: -16, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 10 }}
+            exit={{ opacity: 0, y: -10 }}
             className={`max-w-xl rounded-2xl border px-4 py-2.5 text-sm shadow-2xl backdrop-blur ${TONES[toast.tone]}`}
           >
             {toast.message}

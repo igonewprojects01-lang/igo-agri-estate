@@ -54,7 +54,7 @@ export default function Scene3D() {
 
   return (
     <Canvas
-      shadows
+      shadows="soft"
       dpr={[1, quality === 'cinematic' ? 2 : 1.5]}
       camera={{ position: [dist * 0.55, dist * 0.62, dist * 0.95], fov: 36, near: 0.1, far: 9000 }}
       gl={{ antialias: quality !== 'cinematic', preserveDrawingBuffer: true, powerPreference: 'high-performance' }}

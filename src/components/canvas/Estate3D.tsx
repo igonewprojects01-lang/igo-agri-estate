@@ -1,6 +1,6 @@
 import { Html, OrbitControls } from '@react-three/drei';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { Suspense, useMemo, useRef, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { ESTATE_BOREWELL, ESTATE_ENTRY, ESTATE_ROADS } from '../../data/estatePlan';
 import { useProjectMap } from '../../store/selectors';
@@ -105,7 +105,6 @@ function Plots({ interactive, labels }: { interactive: boolean; labels: boolean 
     <>
       {placements.map(({ plot, layout, pos, rotY }) => {
         const units = layout.placed.length;
-        const kinds = new Set(layout.placed.map((u) => u.projectId)).size;
         return (
           <group
             key={plot.id}
@@ -137,7 +136,7 @@ function Plots({ interactive, labels }: { interactive: boolean; labels: boolean 
                 <div className={`whitespace-nowrap rounded-xl border px-2.5 py-1 text-center shadow-lg backdrop-blur ${plot.id === plotId ? 'border-[#E3C98F] bg-[#2A3526]/90' : 'border-white/30 bg-[#2A3526]/70'}`}>
                   <div className="font-display text-[13px] font-bold leading-none text-[#E8D3A8]">Plot {plot.number}</div>
                   <div className="num mt-0.5 text-[10px] leading-none text-white/80">
-                    {plot.cents} cents · {units ? `${units} units · ${kinds} crops` : 'bare land'}
+                    {units ? `${units} unit${units > 1 ? 's' : ''}` : `${plot.cents} cents`}
                   </div>
                 </div>
               </Html>
@@ -170,6 +169,46 @@ function TourRig({ shot }: { shot: TourShot }) {
   return null;
 }
 
+/** After a project is added: fly to the selected plot, then return to the whole estate. */
+function FocusRig() {
+  const { camera, controls } = useThree() as unknown as { camera: THREE.PerspectiveCamera; controls: { target: THREE.Vector3; update: () => void; addEventListener: (e: string, f: () => void) => void; removeEventListener: (e: string, f: () => void) => void } | null };
+  const focusAt = useEstateStore((s) => s.focusAt);
+  const plotId = useEstateStore((s) => s.plotId);
+  const placements = useEstatePlacements();
+  const run = useRef<{ t: number } | null>(null);
+  const seen = useRef(0);
+
+  useEffect(() => {
+    if (!controls) return;
+    const stop = () => {
+      run.current = null;
+    };
+    controls.addEventListener('start', stop);
+    return () => controls.removeEventListener('start', stop);
+  }, [controls]);
+
+  useFrame((_, dt) => {
+    if (focusAt !== seen.current) {
+      seen.current = focusAt;
+      if (Date.now() - focusAt < 8000) run.current = { t: 0 };
+    }
+    const r = run.current;
+    const p = placements.find((x) => x.plot.id === plotId);
+    if (!r || !p || !controls) return;
+    r.t += Math.min(dt, 0.1);
+    const near = r.t < 3.6;
+    const d = ESTATE_EXT * 0.95;
+    const target = near ? new THREE.Vector3(p.pos[0], 0, p.pos[1]) : new THREE.Vector3(0, 0, 0);
+    const goal = near ? new THREE.Vector3(p.pos[0] + 5, 13, p.pos[1] + 15) : new THREE.Vector3(d * 0.1, d * 0.72, d * 0.6);
+    const k = 1 - Math.exp(-dt * 2.4);
+    camera.position.lerp(goal, k);
+    controls.target.lerp(target, k);
+    controls.update();
+    if (r.t > 6.6) run.current = null;
+  });
+  return null;
+}
+
 export default function Estate3D({ shot, labels = true }: { shot?: TourShot; labels?: boolean }) {
   const time = useEstateStore((s) => s.timeOfDay);
   const quality = useEstateStore((s) => s.quality);
@@ -179,9 +218,9 @@ export default function Estate3D({ shot, labels = true }: { shot?: TourShot; lab
   const dist = ext * 0.95;
   return (
     <Canvas
-      shadows
+      shadows="soft"
       dpr={[1, quality === 'cinematic' ? 2 : 1.5]}
-      camera={{ position: [dist * 0.35, dist * 0.62, dist * 0.85], fov: 34, near: 0.2, far: 12000 }}
+      camera={{ position: [dist * 0.1, dist * 0.72, dist * 0.6], fov: 34, near: 0.2, far: 12000 }}
       gl={{ antialias: quality !== 'cinematic', preserveDrawingBuffer: true, powerPreference: 'high-performance' }}
       data-testid="estate-3d"
     >
@@ -196,6 +235,7 @@ export default function Estate3D({ shot, labels = true }: { shot?: TourShot; lab
         <Borewell />
         <Plots interactive={!shot} labels={labels} />
       </Suspense>
+      {!shot && <FocusRig />}
       {shot ? <TourRig shot={shot} /> : <OrbitControls makeDefault enableDamping dampingFactor={0.08} maxPolarAngle={Math.PI / 2.15} minDistance={4} maxDistance={ext * 2.6} />}
       <PostFX quality={quality} aoRadius={0.7} vignette={shot ? 0.62 : 0.5} />
     </Canvas>

@@ -1,221 +1,364 @@
-import { motion } from 'framer-motion';
-import { useMemo, useState } from 'react';
-import { ESTATE_BOREWELL, ESTATE_BOUNDS, ESTATE_ENTRY, ESTATE_ROADS, ESTATE_TOTAL_CENTS, ESTATE_TOTAL_SQFT, plotCommercials } from '../../data/estatePlan';
-import { computeFinance } from '../../engine/finance';
+import { animate, useReducedMotion } from 'framer-motion';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ESTATE_BOREWELL, ESTATE_BOUNDS, ESTATE_ENTRY, ESTATE_ROADS, M_TO_FT } from '../../data/estatePlan';
+import { pointInPoly } from '../../engine/packing';
+import { useProjectMap } from '../../store/selectors';
 import { useEstateStore } from '../../store/useEstateStore';
-import type { Plot } from '../../types';
-import { formatINRShort, formatNum } from '../../utils/format';
+import type { LayoutResult, ModelKey, Plot } from '../../types';
+import { useEstatePlacements } from './estateGeometry';
 
+type V = [number, number];
 /** Plan metres (y north) → SVG (y down) */
-const pts = (poly: [number, number][]) => poly.map(([x, y]) => `${x},${-y}`).join(' ');
+const pts = (poly: V[]) => poly.map(([x, y]) => `${x},${-y}`).join(' ');
 
-function centroid(poly: [number, number][]): [number, number] {
-  let a = 0;
-  let cx = 0;
-  let cy = 0;
-  for (let i = 0; i < poly.length; i++) {
-    const [x0, y0] = poly[i];
-    const [x1, y1] = poly[(i + 1) % poly.length];
-    const f = x0 * y1 - x1 * y0;
-    a += f;
-    cx += (x0 + x1) * f;
-    cy += (y0 + y1) * f;
-  }
-  a /= 2;
-  return [cx / (6 * a), cy / (6 * a)];
+const PAD = 5;
+const HOME: number[] = [ESTATE_BOUNDS.minX - PAD, -ESTATE_BOUNDS.maxY - PAD, ESTATE_BOUNDS.maxX - ESTATE_BOUNDS.minX + PAD * 2, ESTATE_BOUNDS.maxY - ESTATE_BOUNDS.minY + PAD * 2];
+
+const segDist = (x: number, y: number, a: V, b: V) => {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy);
+};
+const polyDist = (x: number, y: number, p: V[]) => Math.min(...p.map((a, i) => segDist(x, y, a, p[(i + 1) % p.length])));
+
+/** Estate metres of a point in the plot's own plan (ft). */
+function toEstate(layout: LayoutResult, x: number, y: number): V {
+  const f = layout.site.frame!;
+  const lx = (x + f.shift[0]) / M_TO_FT;
+  const ly = (y + f.shift[1]) / M_TO_FT;
+  return [f.origin[0] + lx * f.ux[0] + ly * f.uy[0], f.origin[1] + lx * f.ux[1] + ly * f.uy[1]];
 }
 
-/** The 7-plot Agri Estate master plan, traced from the layout drawing. */
+/** The clearest spot inside the plot for its name tag: away from the edges and from placed units. */
+function labelSpot(poly: V[], units: V[][]): V {
+  const xs = poly.map((p) => p[0]);
+  const ys = poly.map((p) => p[1]);
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  let best: V = [(x0 + x1) / 2, (y0 + y1) / 2];
+  let score = -Infinity;
+  for (let i = 1; i < 24; i++)
+    for (let j = 1; j < 24; j++) {
+      const x = x0 + ((x1 - x0) * i) / 24;
+      const y = y0 + ((y1 - y0) * j) / 24;
+      if (!pointInPoly(x, y, poly)) continue;
+      // the tag's own corners must stay on the plot and off the units
+      const clash = ([[-8, -4], [8, -4], [8, 4], [-8, 4], [0, 4], [0, -4]] as V[]).filter(([a, b]) => !pointInPoly(x + a, y + b, poly) || units.some((u) => pointInPoly(x + a, y + b, u))).length;
+      const s = -clash * 6 + Math.min(polyDist(x, y, poly), ...units.map((u) => (pointInPoly(x, y, u) ? -polyDist(x, y, u) : polyDist(x, y, u)))) - Math.hypot(x - (x0 + x1) / 2, y - (y0 + y1) / 2) * 0.02;
+      if (s > score) {
+        score = s;
+        best = [x, y];
+      }
+    }
+  return best;
+}
+
+/** Top view of one unit, drawn in feet inside a w × d box. */
+function UnitTop({ model, w, d, accent, still }: { model: ModelKey; w: number; d: number; accent: string; still: boolean }) {
+  if (d > w) {
+    return (
+      <g transform={`translate(${w} 0) rotate(90)`}>
+        <UnitTop model={model} w={d} d={w} accent={accent} still={still} />
+      </g>
+    );
+  }
+  if (model === 'goat') {
+    const shed = d * 0.55;
+    return (
+      <g>
+        <rect width={w} height={d} rx={1} fill="#C9B384" />
+        <rect width={w} height={shed / 2} fill="#A8493A" />
+        <rect y={shed / 2} width={w} height={shed / 2} fill="#C4604D" />
+        <path d={`M0 ${shed / 2}H${w}`} stroke="#7F3329" strokeWidth={0.9} />
+        {Array.from({ length: 10 }, (_, i) => (
+          <path key={i} d={`M${(w / 10) * (i + 0.5)} 0V${shed}`} stroke="#7F3329" strokeOpacity={0.25} strokeWidth={0.4} />
+        ))}
+        <rect x={0.6} y={shed} width={w - 1.2} height={d - shed - 0.6} fill="none" stroke="#6E5338" strokeWidth={0.7} strokeDasharray="2.4 1.2" />
+        {Array.from({ length: 9 }, (_, i) => {
+          const x = 4 + ((i * 6.1) % (w - 8));
+          const y = shed + 4 + ((i * 4.7) % (d - shed - 8));
+          return (
+            <g key={i} className={still ? undefined : 'map-graze'} style={{ animationDelay: `${-i * 1.7}s`, animationDuration: `${7 + (i % 3) * 2}s` }}>
+              <ellipse cx={x} cy={y} rx={1.7} ry={0.95} fill={['#FFFDF6', '#6B4630', '#F2E8D6'][i % 3]} />
+              <circle cx={x + 1.9} cy={y - 0.2} r={0.7} fill={['#FFFDF6', '#6B4630', '#4A3326'][i % 3]} />
+            </g>
+          );
+        })}
+      </g>
+    );
+  }
+  if (model === 'crab') {
+    return (
+      <g>
+        <rect width={w} height={d} rx={0.8} fill="#DDF1EE" stroke="#4A8790" strokeWidth={0.7} />
+        {Array.from({ length: 3 }, (_, r) => (
+          <g key={r}>
+            {Array.from({ length: 8 }, (_, c) => (
+              <rect key={c} x={1.2 + (c * (w - 2.4)) / 8} y={1.1 + r * 2.9} width={(w - 2.4) / 8 - 0.4} height={2} rx={0.3} fill={(r + c) % 3 ? '#4FA3AE' : accent} />
+            ))}
+          </g>
+        ))}
+        <path d={`M0 ${d}L${w * 0.45} 0h${w * 0.18}L${w * 0.18} ${d}z`} fill="#fff" opacity={0.28} />
+      </g>
+    );
+  }
+  const r = Math.min(w / 4, d / 2) * 0.82;
+  return (
+    <g>
+      <rect width={w} height={d} rx={1} fill="#D8D3C5" />
+      {[w * 0.26, w * 0.74].map((cx, k) => (
+        <g key={cx}>
+          <circle cx={cx} cy={d / 2} r={r} fill="#1F6F8B" />
+          <circle cx={cx} cy={d / 2} r={r * 0.88} fill="#56B4C4" />
+          <circle cx={cx} cy={d / 2} r={r * 0.24} fill="none" stroke="#EAF7F6" strokeWidth={0.6} opacity={0.8} />
+          <g>
+            {!still && <animateTransform attributeName="transform" type="rotate" from={`${k ? 360 : 0} ${cx} ${d / 2}`} to={`${k ? 0 : 360} ${cx} ${d / 2}`} dur="16s" repeatCount="indefinite" />}
+            {[0, 1, 2, 3, 4].map((i) => {
+              const a = (i / 5) * Math.PI * 2;
+              return <ellipse key={i} cx={cx + Math.cos(a) * r * 0.62} cy={d / 2 + Math.sin(a) * r * 0.62} rx={1.5} ry={0.5} fill="#EAF2F4" transform={`rotate(${(a * 180) / Math.PI + 90} ${cx + Math.cos(a) * r * 0.62} ${d / 2 + Math.sin(a) * r * 0.62})`} />;
+            })}
+          </g>
+        </g>
+      ))}
+    </g>
+  );
+}
+
+/** Trees in the open land around the plots (fixed pattern). */
+const TREES = (() => {
+  const solid = [...ESTATE_ROADS] as V[][];
+  const out: { x: number; y: number; r: number; c: string }[] = [];
+  let s = 7;
+  const rnd = () => ((s = (s * 16807) % 2147483647), s / 2147483647);
+  return (plots: V[][]) => {
+    if (out.length) return out;
+    for (let i = 0; i < 900 && out.length < 150; i++) {
+      const x = -110 + rnd() * 320;
+      const y = -40 + rnd() * 175;
+      const r = 1.5 + rnd() * 1.9;
+      if ([...solid, ...plots].some((p) => pointInPoly(x, y, p) || polyDist(x, y, p) < r + 1.6)) continue;
+      if (Math.hypot(x - ESTATE_ENTRY.at[0], y - ESTATE_ENTRY.at[1]) < 13) continue;
+      if (out.some((t) => Math.hypot(t.x - x, t.y - y) < (t.r + r) * 0.8)) continue;
+      out.push({ x, y, r, c: ['#4E7F3B', '#5E9145', '#3F6E33', '#6C9C4C'][Math.floor(rnd() * 4)] });
+    }
+    return out;
+  };
+})();
+
+/** The seven plots on the estate, with every planned unit drawn to scale in its place. */
 export function MasterPlan() {
   const plots = useEstateStore((s) => s.plots);
   const plotId = useEstateStore((s) => s.plotId);
-  const plans = useEstateStore((s) => s.plans);
-  const selections = useEstateStore((s) => s.selections);
-  const projects = useEstateStore((s) => s.projects);
-  const scenario = useEstateStore((s) => s.scenario);
-  const share = useEstateStore((s) => s.share);
   const setPlot = useEstateStore((s) => s.setPlot);
   const setView = useEstateStore((s) => s.setView);
+  const highlight = useEstateStore((s) => s.highlightProjectId);
+  const focusAt = useEstateStore((s) => s.focusAt);
+  const placements = useEstatePlacements();
+  const projects = useProjectMap();
+  const still = Boolean(useReducedMotion());
+  /** On a phone the tags would be unreadable, so only a large plot number is shown. */
+  const phone = window.innerWidth < 640;
   const [hover, setHover] = useState<string | null>(null);
+  const svg = useRef<SVGSVGElement>(null);
+  const box = useRef<number[]>([...HOME]);
 
-  const mapped = plots.filter((p): p is Plot & { polygon: [number, number][] } => Boolean(p.polygon));
+  const mapped = plots.filter((p): p is Plot & { polygon: V[] } => Boolean(p.polygon));
+  const trees = useMemo(() => TREES(mapped.map((p) => p.polygon)), []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const rows = useMemo(
+  const items = useMemo(
     () =>
-      plots.map((p) => {
-        const sel = p.id === plotId ? selections : plans[p.id]?.selections ?? {};
-        const f = computeFinance(p, projects, sel, scenario, share);
-        const units = Object.values(sel).reduce((a, b) => a + b, 0);
-        const avg = f.rows.slice(1).reduce((a, r) => a + r.investorProfit, 0) / 5;
-        return { plot: p, c: plotCommercials(p), units, kinds: Object.keys(sel).length, projectsCost: f.projectsCost, avg };
+      placements.map(({ plot, layout }) => {
+        const units = layout.placed.map((u) => ({
+          u,
+          poly: [toEstate(layout, u.x, u.y), toEstate(layout, u.x + u.w, u.y), toEstate(layout, u.x + u.w, u.y + u.d), toEstate(layout, u.x, u.y + u.d)] as V[],
+        }));
+        const poly = plot.polygon as V[];
+        return { plot, layout, units, poly, spot: labelSpot(poly, units.map((x) => x.poly)) };
       }),
-    [plots, plotId, selections, plans, projects, scenario, share],
+    [placements],
   );
-  const totals = rows.reduce((t, r) => ({ land: t.land + r.c.total, base: t.base + r.c.base, gst: t.gst + r.c.gst, capex: t.capex + r.projectsCost, avg: t.avg + r.avg }), { land: 0, base: 0, gst: 0, capex: 0, avg: 0 });
 
-  if (!mapped.length) {
-    return <div className="grid h-full place-items-center text-sm text-ivory/70">The synced plots have no master-plan geometry.</div>;
-  }
+  // A project was just added: zoom to its plot on the overall layout, then back out.
+  useEffect(() => {
+    if (!focusAt || Date.now() - focusAt > 1500 || still) return;
+    const poly = plots.find((p) => p.id === plotId)?.polygon as V[] | undefined;
+    if (!poly) return;
+    const xs = poly.map((p) => p[0]);
+    const ys = poly.map((p) => p[1]);
+    const w = Math.max(Math.max(...xs) - Math.min(...xs), (Math.max(...ys) - Math.min(...ys)) * 2) + 26;
+    const h = (w * HOME[3]) / HOME[2];
+    const near = [(Math.min(...xs) + Math.max(...xs)) / 2 - w / 2, -(Math.min(...ys) + Math.max(...ys)) / 2 - h / 2, w, h];
+    let run: { stop: () => void } | null = null;
+    const go = (to: number[], duration: number) => {
+      const from = [...box.current];
+      run = animate(0, 1, {
+        duration,
+        ease: [0.4, 0, 0.2, 1],
+        onUpdate: (t) => {
+          box.current = from.map((v, i) => v + (to[i] - v) * t);
+          svg.current?.setAttribute('viewBox', box.current.join(' '));
+        },
+      });
+    };
+    go(near, 0.8);
+    const back = setTimeout(() => go(HOME, 1.1), 2900);
+    return () => {
+      clearTimeout(back);
+      run?.stop();
+    };
+  }, [focusAt]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const pad = 6;
-  const vb = { x: ESTATE_BOUNDS.minX - pad, y: -ESTATE_BOUNDS.maxY - pad, w: ESTATE_BOUNDS.maxX - ESTATE_BOUNDS.minX + pad * 2, h: ESTATE_BOUNDS.maxY - ESTATE_BOUNDS.minY + pad * 2 };
+  if (!mapped.length) return <div className="grid h-full place-items-center text-sm text-forest-900/70">The synced plots have no master-plan drawing.</div>;
+
   return (
-    <div className="absolute inset-0 overflow-auto bg-[#22301f] pb-28 pt-20 text-ivory" data-testid="master-plan">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(184,147,90,0.16),transparent_60%)]" />
-      <div className="relative mx-auto max-w-[1100px] px-5">
-        <div className="mb-2 flex items-end justify-between gap-4">
-          <div>
-            <div className="eyebrow text-[#C9A878]">IGO Agri Techfarms · Master Plan</div>
-            <h2 className="font-display text-2xl font-bold tracking-wide">Agri Estate Layout</h2>
-          </div>
-          <div className="num text-right text-xs text-ivory/65">
-            {mapped.length} plots · {ESTATE_TOTAL_CENTS} cents · {formatNum(ESTATE_TOTAL_SQFT)} sq.ft.
-            <div className="text-ivory/45">Click a plot to plan its projects</div>
-          </div>
-        </div>
+    <div className="absolute inset-0 overflow-hidden bg-[#93B565]" data-testid="master-plan">
+      <svg ref={svg} viewBox={box.current.join(' ')} className="h-full w-full" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Agri Estate layout with seven plots" style={{ overflow: 'visible' }}>
+        <defs>
+          <linearGradient id="mp-land" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor="#A9C779" />
+            <stop offset="1" stopColor="#7FA553" />
+          </linearGradient>
+          <radialGradient id="mp-cloud">
+            <stop offset="0.2" stopColor="#20391B" stopOpacity="0.13" />
+            <stop offset="1" stopColor="#20391B" stopOpacity="0" />
+          </radialGradient>
+          <pattern id="mp-rows" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(24)">
+            <path d="M0 3H6" stroke="#6F9647" strokeWidth="1.1" strokeOpacity="0.35" />
+          </pattern>
+        </defs>
+        <rect x={-260} y={-230} width={640} height={420} fill="url(#mp-land)" />
+        <path d="M-260-230h260l-70 120h-190zM150-230h230v190L190-70zM-260 0l200-10-40 100-160 40zM140 30l240-60v220H120z" fill="url(#mp-rows)" />
 
-        <div className="rounded-2xl border border-[#C9A878]/30 bg-[#F4EFE3] p-2 shadow-2xl">
-          <svg viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`} className="h-auto w-full" role="img" aria-label="Agri Estate master plan">
-            <defs>
-              <pattern id="mp-grid" width="5" height="5" patternUnits="userSpaceOnUse">
-                <path d="M5 0H0V5" fill="none" stroke="#2F3A2B" strokeOpacity="0.06" strokeWidth="0.15" />
-              </pattern>
-            </defs>
-            <rect x={vb.x} y={vb.y} width={vb.w} height={vb.h} fill="url(#mp-grid)" />
-            {ESTATE_ROADS.map((r, i) => (
-              <polygon key={i} points={pts(r)} fill="#9C9584" stroke="#6E6757" strokeWidth={0.15} />
-            ))}
-            {mapped.map((p) => {
-              const active = p.id === plotId;
-              const isHover = hover === p.id;
-              const [cx, cyN] = centroid(p.polygon);
-              const cy = -cyN;
-              const row = rows.find((r) => r.plot.id === p.id)!;
+        {ESTATE_ROADS.map((r, i) => (
+          <polygon key={i} points={pts(r)} fill="#D9CDB0" stroke="#B7A985" strokeWidth={0.3} />
+        ))}
+        <path d="M2-20.3H98M120-18.9l24-6.6" stroke="#fff" strokeWidth={0.28} strokeDasharray="2 1.6" fill="none" opacity={0.9} />
+
+        {trees.map((t, i) => (
+          <g key={i}>
+            <ellipse cx={t.x + t.r * 0.45} cy={-t.y + t.r * 0.5} rx={t.r} ry={t.r * 0.85} fill="#2F5427" opacity={0.28} />
+            <circle cx={t.x} cy={-t.y} r={t.r} fill={t.c} />
+            <circle cx={t.x - t.r * 0.28} cy={-t.y - t.r * 0.3} r={t.r * 0.5} fill="#A9CC78" opacity={0.4} />
+          </g>
+        ))}
+
+        {items.map(({ plot, layout, units, poly }) => {
+          const active = plot.id === plotId;
+          return (
+            <g
+              key={plot.id}
+              className="cursor-pointer"
+              onMouseEnter={() => setHover(plot.id)}
+              onMouseLeave={() => setHover(null)}
+              onClick={() => setPlot(plot.id)}
+              onDoubleClick={() => {
+                setPlot(plot.id);
+                setView('3d');
+              }}
+              data-testid={`mp-${plot.id}`}
+            >
+              <polygon points={pts(poly)} transform="translate(0.6 0.8)" fill="#2F5427" opacity={0.25} />
+              <polygon points={pts(poly)} fill={active ? '#CFE39B' : hover === plot.id ? '#C0D88C' : '#B3CE80'} stroke="#FBF7EA" strokeWidth={0.7} strokeLinejoin="round" />
+              <polygon points={pts(layout.site.infraPolygon.map(([x, y]) => toEstate(layout, x, y)))} fill="#D9CDB0" opacity={0.75} />
+              {units.map(({ u, poly: up }) => {
+                const p = projects.get(u.projectId);
+                if (!p) return null;
+                const f = layout.site.frame!;
+                const [ex, ey] = toEstate(layout, u.x, u.y);
+                const k = 1 / M_TO_FT;
+                const fresh = active && u.projectId === highlight;
+                return (
+                  <g key={u.key} className={still ? undefined : 'map-pop'} style={{ transformOrigin: `${(up[0][0] + up[2][0]) / 2}px ${-(up[0][1] + up[2][1]) / 2}px` }}>
+                    <polygon points={pts(up)} transform="translate(0.45 0.6)" fill="#2A3526" opacity={0.3} />
+                    <g transform={`matrix(${f.ux[0] * k} ${-f.ux[1] * k} ${f.uy[0] * k} ${-f.uy[1] * k} ${ex} ${-ey})`}>
+                      <UnitTop model={p.model} w={u.w} d={u.d} accent={p.accent} still={still} />
+                    </g>
+                    {fresh && <polygon points={pts(up)} fill="none" stroke="#FFF6D8" strokeWidth={0.6} strokeLinejoin="round" className={still ? undefined : 'map-glow'} />}
+                  </g>
+                );
+              })}
+              {active && <polygon points={pts(poly)} fill="none" stroke="#B7802F" strokeWidth={1.1} strokeLinejoin="round" />}
+              {/* surveyed side lengths of the selected plot */}
+              {active &&
+                poly.map((a, i) => {
+                  const b = poly[(i + 1) % poly.length];
+                  const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+                  if (len < 6) return null;
+                  const mx = (a[0] + b[0]) / 2;
+                  const my = (a[1] + b[1]) / 2;
+                  let [nx, ny] = [-(b[1] - a[1]) / len, (b[0] - a[0]) / len];
+                  if (!pointInPoly(mx + nx * 0.5, my + ny * 0.5, poly)) [nx, ny] = [-nx, -ny];
+                  const [tx, ty] = [mx + nx * 1.7, my + ny * 1.7];
+                  if (units.some((u) => pointInPoly(tx, ty, u.poly))) return null;
+                  let ang = (Math.atan2(-(b[1] - a[1]), b[0] - a[0]) * 180) / Math.PI;
+                  if (ang > 90) ang -= 180;
+                  if (ang < -90) ang += 180;
+                  return (
+                    <text key={i} x={tx} y={-ty} fontSize={1.9} fontWeight={600} fill="#2A3526" textAnchor="middle" dominantBaseline="middle" transform={`rotate(${ang} ${tx} ${-ty})`} className="num">
+                      {len.toFixed(2)} m
+                    </text>
+                  );
+                })}
+            </g>
+          );
+        })}
+
+        {/* tractor on the estate road */}
+        <g>
+          <g transform={still ? 'translate(40 -20.3)' : undefined}>
+            {!still && <animateMotion dur="46s" repeatCount="indefinite" path="M4-20.3H96H4" keyPoints="0;0.5;1" keyTimes="0;0.5;1" calcMode="linear" />}
+            <rect x={-2.1} y={-0.95} width={1.5} height={1.9} rx={0.3} fill="#2A2A28" />
+            <rect x={-1.6} y={-0.65} width={3.1} height={1.3} rx={0.4} fill="#C24A33" />
+            <rect x={-1.3} y={-0.5} width={1.3} height={1} rx={0.2} fill="#F7E3B0" />
+          </g>
+        </g>
+
+        <g pointerEvents="none">
+          <circle cx={ESTATE_BOREWELL[0]} cy={-ESTATE_BOREWELL[1]} r={1.3} fill="#1F6F8B" stroke="#fff" strokeWidth={0.4} />
+          <text x={ESTATE_ENTRY.at[0] + 3.4} y={-ESTATE_ENTRY.at[1] + 1.2} fontSize={2.7} fill="#2A3526" fontWeight={700} stroke="#A9C779" strokeWidth={0.7} style={{ paintOrder: 'stroke' }}>
+            Estate entrance
+          </text>
+          {items.map(({ plot, units, spot }) => {
+            const active = plot.id === plotId;
+            const sub = units.length ? `${units.length} unit${units.length > 1 ? 's' : ''}` : `${plot.cents} cents`;
+            if (phone)
               return (
-                <g
-                  key={p.id}
-                  className="cursor-pointer"
-                  onMouseEnter={() => setHover(p.id)}
-                  onMouseLeave={() => setHover(null)}
-                  onClick={() => setPlot(p.id)}
-                  onDoubleClick={() => {
-                    setPlot(p.id);
-                    setView('3d');
-                  }}
-                  data-testid={`mp-${p.id}`}
-                >
-                  <polygon
-                    points={pts(p.polygon)}
-                    fill={p.color}
-                    fillOpacity={active ? 0.95 : isHover ? 0.85 : 0.7}
-                    stroke={active ? '#B8935A' : '#2F3A2B'}
-                    strokeWidth={active ? 1 : 0.3}
-                    strokeLinejoin="round"
-                  />
-                  {/* surveyed edge lengths */}
-                  {p.polygon.map((a, i) => {
-                    const b = p.polygon[(i + 1) % p.polygon.length];
-                    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-                    if (len < 4) return null;
-                    const mx = (a[0] + b[0]) / 2;
-                    const my = -(a[1] + b[1]) / 2;
-                    // nudge the label towards the plot centre so it sits inside the plot
-                    const k = 2.2 / Math.hypot(cx - mx, cy - my || 1e-6);
-                    let ang = (Math.atan2(-(b[1] - a[1]), b[0] - a[0]) * 180) / Math.PI;
-                    if (ang > 90) ang -= 180;
-                    if (ang < -90) ang += 180;
-                    const tx = mx + (cx - mx) * k;
-                    const ty = my + (cy - my) * k;
-                    return (
-                      <text key={i} x={tx} y={ty} fontSize={1.9} fill="#2F3A2B" fillOpacity={0.85} textAnchor="middle" dominantBaseline="middle" transform={`rotate(${ang} ${tx} ${ty})`} className="num">
-                        {len.toFixed(2)} m
-                      </text>
-                    );
-                  })}
-                  <circle cx={cx} cy={cy - 2.8} r={3.1} fill="#FFFDF6" stroke="#2F3A2B" strokeWidth={0.3} />
-                  <text x={cx} y={cy - 1.7} textAnchor="middle" fontSize={3.2} fontWeight={700} fill="#2F3A2B" fontFamily="Playfair Display, serif">
-                    {p.number}
-                  </text>
-                  <text x={cx} y={cy + 3} textAnchor="middle" fontSize={2.5} fontWeight={600} fill="#FFFDF6" style={{ paintOrder: 'stroke' }} stroke="#2F3A2B" strokeWidth={0.55}>
-                    {p.cents} cents
-                  </text>
-                  <text x={cx} y={cy + 6} textAnchor="middle" fontSize={2.1} fill="#FFFDF6" style={{ paintOrder: 'stroke' }} stroke="#2F3A2B" strokeWidth={0.5}>
-                    {row.units ? `${row.units} units · ${row.kinds} crops` : 'bare land'}
+                <g key={plot.id} transform={`translate(${spot[0]} ${-spot[1]})`}>
+                  <circle r={5} fill={active ? '#2A3526' : '#FFFDF6'} />
+                  <text y={2.5} textAnchor="middle" fontSize={7} fontWeight={700} fill={active ? '#F2DDB0' : '#2A3526'}>
+                    {plot.number}
                   </text>
                 </g>
               );
-            })}
-            <g>
-              <circle cx={ESTATE_BOREWELL[0]} cy={-ESTATE_BOREWELL[1]} r={1.2} fill="#1B4F8A" stroke="#fff" strokeWidth={0.3} />
-              <text x={ESTATE_BOREWELL[0] + 2} y={-ESTATE_BOREWELL[1] + 0.8} fontSize={2} fill="#1B4F8A" fontWeight={600}>
-                Borewell
-              </text>
-            </g>
-            <text x={ESTATE_ENTRY.at[0]} y={-ESTATE_ENTRY.at[1] + 4} fontSize={2.3} fill="#4A4436" fontWeight={700} textAnchor="middle">
-              ▲ Estate entry
-            </text>
-            <text x={vb.x + 3} y={vb.y + vb.h - 2.5} fontSize={2} fill="#4A4436" opacity={0.75}>
-              Plot boundaries rebuilt from the dimensions on the Agri Estate layout drawing (read as metres). North is up.
-            </text>
-          </svg>
-        </div>
+            return (
+              <g key={plot.id} transform={`translate(${spot[0]} ${-spot[1]})`}>
+                <rect x={-7.6} y={-3.6} width={15.2} height={7.2} rx={2.2} fill={active ? '#2A3526' : '#FFFDF6'} fillOpacity={active ? 0.95 : 0.86} />
+                <text y={-0.3} textAnchor="middle" fontSize={3.1} fontWeight={700} fill={active ? '#F2DDB0' : '#2A3526'}>
+                  Plot {plot.number}
+                </text>
+                <text y={2.5} textAnchor="middle" fontSize={2.2} fontWeight={500} fill={active ? '#FFFDF6' : '#4F6B47'} className="num">
+                  {sub}
+                </text>
+              </g>
+            );
+          })}
+        </g>
 
-        {/* plot-wise commercial calculation, as in the quotation */}
-        <div className="mt-4 overflow-hidden rounded-2xl border border-[#C9A878]/25 bg-[#2F3A2B]/80">
-          <div className="flex items-baseline justify-between px-4 pt-3">
-            <div className="font-display text-base font-semibold text-[#C9A878]">Plot-wise Commercial Calculation</div>
-            <div className="text-[11px] text-ivory/50">₹210 / sq.ft. + 18% GST = ₹247.80 / sq.ft.</div>
-          </div>
-          <table className="num mt-2 w-full text-left text-[12px]">
-            <thead className="text-[10px] uppercase tracking-wider text-ivory/50">
-              <tr>
-                <th className="px-4 py-1.5">Plot</th>
-                <th className="py-1.5 text-right">Cents</th>
-                <th className="py-1.5 text-right">Sq.ft.</th>
-                <th className="py-1.5 text-right">Land (incl. GST)</th>
-                <th className="py-1.5 text-right">Planned</th>
-                <th className="py-1.5 text-right">Project capex</th>
-                <th className="px-4 py-1.5 text-right">Avg profit / yr</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => {
-                const active = r.plot.id === plotId;
-                return (
-                  <motion.tr
-                    key={r.plot.id}
-                    onClick={() => setPlot(r.plot.id)}
-                    className={`cursor-pointer border-t border-white/5 ${active ? 'bg-[#B8935A]/20' : 'hover:bg-white/5'}`}
-                    data-testid={`mp-row-${r.plot.id}`}
-                  >
-                    <td className="px-4 py-1.5">
-                      <span className="mr-2 inline-block h-2.5 w-2.5 rounded-sm align-middle" style={{ background: r.plot.color }} />
-                      {r.plot.label}
-                    </td>
-                    <td className="py-1.5 text-right">{r.plot.cents ?? '—'}</td>
-                    <td className="py-1.5 text-right">{formatNum(r.plot.sqft ?? r.plot.acres * 43_560, 2)}</td>
-                    <td className="py-1.5 text-right" title={`₹${formatNum(r.c.total, 2)}`}>₹{formatNum(r.c.total)}</td>
-                    <td className="py-1.5 text-right">{r.units ? `${r.units} units` : '—'}</td>
-                    <td className="py-1.5 text-right">{r.projectsCost ? formatINRShort(r.projectsCost) : '—'}</td>
-                    <td className="px-4 py-1.5 text-right text-[#E3C98F]">{r.avg ? formatINRShort(r.avg) : '—'}</td>
-                  </motion.tr>
-                );
-              })}
-            </tbody>
-            <tfoot className="border-t border-[#C9A878]/30 font-semibold">
-              <tr>
-                <td className="px-4 py-2 text-[#C9A878]">Total</td>
-                <td className="py-2 text-right">{ESTATE_TOTAL_CENTS}</td>
-                <td className="py-2 text-right">{formatNum(ESTATE_TOTAL_SQFT, 2)}</td>
-                <td className="py-2 text-right" title={`Base ₹${formatNum(totals.base, 2)} + GST ₹${formatNum(totals.gst, 2)}`}>₹{formatNum(totals.land)}</td>
-                <td className="py-2 text-right">{rows.reduce((a, r) => a + r.units, 0)} units</td>
-                <td className="py-2 text-right">{formatINRShort(totals.capex)}</td>
-                <td className="px-4 py-2 text-right text-[#E3C98F]">{formatINRShort(totals.avg)}</td>
-              </tr>
-            </tfoot>
-          </table>
-        </div>
-      </div>
+        {!still && (
+          <g pointerEvents="none">
+            {[0, 1].map((i) => (
+              <ellipse key={i} rx={34 - i * 10} ry={11 - i * 2} cy={i ? -10 : -68} fill="url(#mp-cloud)">
+                <animate attributeName="cx" from="-140" to="230" dur={`${70 + i * 34}s`} begin={`${-i * 40}s`} repeatCount="indefinite" />
+              </ellipse>
+            ))}
+            {[0, 1, 2].map((i) => (
+              <path key={`b${i}`} d="M-1.8 0q0.9-1.3 1.8 0q0.9-1.3 1.8 0" fill="none" stroke="#2A3526" strokeWidth={0.35} strokeLinecap="round" transform={`translate(${i * 4} ${Math.abs(i - 1) * 2.4})`}>
+                <animateMotion dur="38s" begin="-9s" repeatCount="indefinite" path="M-80-40Q40-95 190-70" />
+              </path>
+            ))}
+          </g>
+        )}
+      </svg>
     </div>
   );
 }

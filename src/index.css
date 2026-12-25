@@ -22,6 +22,18 @@
   .glass {
     @apply bg-white/70 backdrop-blur-xl border border-white/80 shadow-glass;
   }
+  /* Frosted panel over the painted farmland */
+  .glass-panel {
+    border-radius: 20px;
+    border: 1px solid rgba(255, 255, 255, 0.75);
+    background: linear-gradient(160deg, rgba(255, 255, 255, 0.74), rgba(247, 250, 238, 0.52));
+    backdrop-filter: blur(22px) saturate(1.35);
+    -webkit-backdrop-filter: blur(22px) saturate(1.35);
+    box-shadow: 0 18px 44px -22px rgba(22, 40, 18, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  }
+  .btn-glass {
+    @apply inline-flex items-center gap-2 rounded-xl border border-white/80 bg-white/60 px-3.5 py-2 text-sm font-semibold text-forest-900 transition hover:bg-white/90 active:scale-[0.98] disabled:opacity-50;
+  }
   .glass-dark {
     @apply bg-forest-900/75 backdrop-blur-xl border border-white/10 text-ivory;
   }
@@ -46,3 +58,30 @@
     @apply inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/5 px-3.5 py-2 text-sm font-medium text-ivory transition hover:bg-white/10 active:scale-[0.98] disabled:opacity-50;
   }
 }
+
+[role='tablist'] { scrollbar-width: none; }
+[role='tablist']::-webkit-scrollbar { display: none; }
+
+/* ── farm motion ── */
+.art-nod { animation: nod 4.5s ease-in-out infinite; }
+.art-claw { animation: claw 2.6s ease-in-out infinite; }
+.art-scuttle { animation: scuttle 9s ease-in-out infinite; }
+.art-swim { animation: swim 14s linear infinite; }
+.art-swim-back { animation: swim-back 16s linear infinite; }
+.art-bubble { animation: bubble 4s linear infinite; }
+.map-graze { animation: graze 8s ease-in-out infinite; }
+.map-pop { animation: pop 0.7s cubic-bezier(0.2, 1.3, 0.4, 1) both; }
+.map-glow { animation: glow 1.4s ease-in-out infinite; }
+@keyframes nod { 0%, 55%, 100% { transform: rotate(0); } 70%, 85% { transform: rotate(24deg); } }
+@keyframes claw { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(9deg); } }
+@keyframes scuttle { 0%, 20%, 100% { transform: translateX(-16px); } 50%, 70% { transform: translateX(16px); } }
+@keyframes swim { from { transform: translateX(-40px); } to { transform: translateX(200px); } }
+@keyframes swim-back { from { transform: translateX(200px); } to { transform: translateX(-40px); } }
+@keyframes bubble { from { transform: translateY(0); opacity: 0.9; } to { transform: translateY(-92px); opacity: 0; } }
+@keyframes graze { 0%, 100% { transform: translate(0, 0); } 35% { transform: translate(2.4px, 0.8px); } 70% { transform: translate(0.6px, 1.8px); } }
+@keyframes pop { from { opacity: 0; transform: scale(0.4); } to { opacity: 1; transform: scale(1); } }
+@keyframes glow { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) {
+  [class*='art-'], [class*='map-'] { animation: none; }
+}
+:focus-visible { outline: 3px solid #b7802f; outline-offset: 2px; }
