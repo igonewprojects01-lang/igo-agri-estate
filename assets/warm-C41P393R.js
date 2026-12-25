@@ -1,0 +1,1 @@
+import{j as e,b as s,g as n,s as c,c as l,k as t,l as i,n as a,o as r,p as o}from"./realism-BfVYTRu9.js";import"./react-DvWsf2da.js";import"./three-CBzr_7Sm.js";const x=[e,()=>a("terrain",3),()=>a("grass",2),()=>a("gravel",3.2),()=>a("road",2),()=>a("soil",2.6),()=>a("concrete",2.6),s,n,c,l,t,i,()=>r(0,"near"),()=>r(0,"far"),()=>o("near"),()=>o("far")];export{x as WARM};
