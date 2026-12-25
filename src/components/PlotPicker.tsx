@@ -25,30 +25,39 @@ export function PlotPicker() {
   const selections = useEstateStore((s) => s.selections);
   const setPlot = useEstateStore((s) => s.setPlot);
   return (
-    <div className="glass-panel flex h-full gap-1.5 overflow-x-auto p-1.5" role="tablist" aria-label="Choose a plot">
-      {plots.map((p) => {
-        const active = p.id === plotId;
-        const units = Object.values((active ? selections : plans[p.id]?.selections) ?? {}).reduce((a, b) => a + b, 0);
-        return (
-          <button
-            key={p.id}
-            role="tab"
-            aria-selected={active}
-            onClick={() => setPlot(p.id)}
-            data-testid={`plot-${p.id}`}
-            className={`relative flex min-h-[52px] min-w-[112px] flex-1 items-center justify-center gap-2 rounded-xl px-2 transition ${active ? 'text-ivory' : 'text-forest-900 hover:bg-white/50'}`}
-          >
-            {active && <motion.span layoutId="plot-pill" className="absolute inset-0 rounded-xl bg-forest-900 shadow-lg" transition={{ type: 'spring', stiffness: 460, damping: 38 }} />}
-            <span className="relative">
-              <Outline plot={p} active={active} />
-            </span>
-            <span className="relative text-left leading-tight">
-              <span className="block whitespace-nowrap text-sm font-semibold">{p.number ? `Plot ${p.number}` : p.label}</span>
-              <span className={`num block whitespace-nowrap text-xs ${active ? 'text-ivory/75' : 'text-forest-900/65'}`}>{units ? `${units} unit${units > 1 ? 's' : ''}` : p.cents ? `${p.cents} cents` : ''}</span>
-            </span>
-          </button>
-        );
-      })}
+    <div className="plots glass-panel h-full" role="tablist" aria-label="Choose a plot">
+      <div className="flex h-full gap-1 p-1.5">
+        {plots.map((p) => {
+          const active = p.id === plotId;
+          const units = Object.values((active ? selections : plans[p.id]?.selections) ?? {}).reduce((a, b) => a + b, 0);
+          const sub = units ? `${units} unit${units > 1 ? 's' : ''}` : p.cents ? `${p.cents} cents` : '';
+          return (
+            <button
+              key={p.id}
+              role="tab"
+              aria-selected={active}
+              aria-label={`${p.label}, ${sub}`}
+              onClick={() => setPlot(p.id)}
+              data-testid={`plot-${p.id}`}
+              className={`relative flex min-h-[52px] min-w-0 flex-1 items-center justify-center gap-2 rounded-xl transition ${active ? 'text-ivory' : 'text-forest-900 hover:bg-white/50'}`}
+            >
+              {active && <motion.span layoutId="plot-pill" className="absolute inset-0 rounded-xl bg-forest-900 shadow-lg" transition={{ type: 'spring', stiffness: 460, damping: 38 }} />}
+              <span className="plots-shape relative">
+                <Outline plot={p} active={active} />
+              </span>
+              <span className="plots-name relative text-left leading-tight">
+                <span className="block whitespace-nowrap text-sm font-semibold">{p.number ? `Plot ${p.number}` : p.label}</span>
+                <span className={`num block whitespace-nowrap text-xs ${active ? 'text-ivory/85' : 'text-forest-900/75'}`}>{sub}</span>
+              </span>
+              {/* narrow phones: just the number, with a dot once something is planned */}
+              <span className="plots-number num relative text-lg font-bold">
+                {p.number ?? p.label}
+                {units > 0 && <i className={`absolute -right-2.5 top-0.5 h-2 w-2 rounded-full ${active ? 'bg-gold-300' : 'bg-forest-700'}`} />}
+              </span>
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion';
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts';
 import { SCENARIOS, SHARE_MODELS } from '../../data/projectsData';
 import { projectMetrics, projectPnl } from '../../engine/finance';
@@ -16,6 +16,17 @@ export function RoiDrawer() {
   const share = useEstateStore((s) => s.share);
   const map = useProjectMap();
   const p = id ? map.get(id) : undefined;
+
+  useEffect(() => {
+    if (!id) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault(); // tells the full view behind it to stay open
+      close(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [id, close]);
 
   const data = useMemo(() => {
     if (!p) return null;
@@ -35,7 +46,7 @@ export function RoiDrawer() {
   return (
     <AnimatePresence>
       {p && data && (
-        <motion.div className="fixed inset-0 z-50 flex justify-end bg-forest-950/40 backdrop-blur-[2px]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => close(null)}>
+        <motion.div className="fixed inset-0 z-[90] flex justify-end bg-forest-950/40 backdrop-blur-[2px]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => close(null)}>
           <motion.aside
             role="dialog"
             aria-label={`${p.name} ROI sheet`}

@@ -1,5 +1,5 @@
-import { animate, useReducedMotion } from 'framer-motion';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useReducedMotion } from 'framer-motion';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ESTATE_BOREWELL, ESTATE_BOUNDS, ESTATE_ENTRY, ESTATE_ROADS, M_TO_FT } from '../../data/estatePlan';
 import { pointInPoly } from '../../engine/packing';
 import { useProjectMap } from '../../store/selectors';
@@ -11,7 +11,7 @@ type V = [number, number];
 /** Plan metres (y north) → SVG (y down) */
 const pts = (poly: V[]) => poly.map(([x, y]) => `${x},${-y}`).join(' ');
 
-const PAD = 5;
+const PAD = 3.5;
 const HOME: number[] = [ESTATE_BOUNDS.minX - PAD, -ESTATE_BOUNDS.maxY - PAD, ESTATE_BOUNDS.maxX - ESTATE_BOUNDS.minX + PAD * 2, ESTATE_BOUNDS.maxY - ESTATE_BOUNDS.minY + PAD * 2];
 
 const segDist = (x: number, y: number, a: V, b: V) => {
@@ -30,27 +30,35 @@ function toEstate(layout: LayoutResult, x: number, y: number): V {
   return [f.origin[0] + lx * f.ux[0] + ly * f.uy[0], f.origin[1] + lx * f.ux[1] + ly * f.uy[1]];
 }
 
-/** The clearest spot inside the plot for its name tag: away from the edges and from placed units. */
-function labelSpot(poly: V[], units: V[][]): V {
+/** Does a tag of half-size hw × hh centred on (x, y) touch the unit? */
+const touches = (x: number, y: number, hw: number, hh: number, u: V[]) =>
+  [-1, -0.5, 0, 0.5, 1].some((a) => [-1, 0, 1].some((b) => pointInPoly(x + a * hw, y + b * hh, u))) || u.some(([a, b]) => Math.abs(a - x) < hw && Math.abs(b - y) < hh);
+
+/** A clear spot inside the plot for its name tag. It moves only when a unit needs the place. */
+function labelSpot(poly: V[], units: V[][], hw: number, hh: number): V {
   const xs = poly.map((p) => p[0]);
   const ys = poly.map((p) => p[1]);
   const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-  let best: V = [(x0 + x1) / 2, (y0 + y1) / 2];
-  let score = -Infinity;
-  for (let i = 1; i < 24; i++)
-    for (let j = 1; j < 24; j++) {
-      const x = x0 + ((x1 - x0) * i) / 24;
-      const y = y0 + ((y1 - y0) * j) / 24;
-      if (!pointInPoly(x, y, poly)) continue;
-      // the tag's own corners must stay on the plot and off the units
-      const clash = ([[-8, -4], [8, -4], [8, 4], [-8, 4], [0, 4], [0, -4]] as V[]).filter(([a, b]) => !pointInPoly(x + a, y + b, poly) || units.some((u) => pointInPoly(x + a, y + b, u))).length;
-      const s = -clash * 6 + Math.min(polyDist(x, y, poly), ...units.map((u) => (pointInPoly(x, y, u) ? -polyDist(x, y, u) : polyDist(x, y, u)))) - Math.hypot(x - (x0 + x1) / 2, y - (y0 + y1) / 2) * 0.02;
-      if (s > score) {
-        score = s;
-        best = [x, y];
+  const find = (us: V[][]) => {
+    let best: V = [(x0 + x1) / 2, (y0 + y1) / 2];
+    let score = -Infinity;
+    for (let i = 1; i < 24; i++)
+      for (let j = 1; j < 24; j++) {
+        const x = x0 + ((x1 - x0) * i) / 24;
+        const y = y0 + ((y1 - y0) * j) / 24;
+        if (!pointInPoly(x, y, poly)) continue;
+        const off = [-1, 0, 1].flatMap((a) => [-1, 1].map((b) => pointInPoly(x + a * hw, y + b * hh, poly))).filter((ok) => !ok).length;
+        const hit = us.filter((u) => touches(x, y, hw, hh, u)).length;
+        const s = -off * 6 - hit * 20 + Math.min(polyDist(x, y, poly), ...us.map((u) => (pointInPoly(x, y, u) ? -polyDist(x, y, u) : polyDist(x, y, u)))) - Math.hypot(x - (x0 + x1) / 2, y - (y0 + y1) / 2) * 0.02;
+        if (s > score) {
+          score = s;
+          best = [x, y];
+        }
       }
-    }
-  return best;
+    return best;
+  };
+  const home = find([]);
+  return units.some((u) => touches(home[0], home[1], hw, hh, u)) ? find(units) : home;
 }
 
 /** Top view of one unit, drawn in feet inside a w × d box. */
@@ -152,15 +160,34 @@ export function MasterPlan() {
   const setPlot = useEstateStore((s) => s.setPlot);
   const setView = useEstateStore((s) => s.setView);
   const highlight = useEstateStore((s) => s.highlightProjectId);
-  const focusAt = useEstateStore((s) => s.focusAt);
   const placements = useEstatePlacements();
   const projects = useProjectMap();
   const still = Boolean(useReducedMotion());
-  /** On a phone the tags would be unreadable, so only a large plot number is shown. */
-  const phone = window.innerWidth < 640;
   const [hover, setHover] = useState<string | null>(null);
-  const svg = useRef<SVGSVGElement>(null);
-  const box = useRef<number[]>([...HOME]);
+
+  // Tags are sized from the drawing's real scale (pixels per metre), so they read at any window size.
+  const box = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState(3);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const measure = () => setScale(Math.max(0.5, Math.round(Math.min(el.clientWidth / HOME[2], el.clientHeight / HOME[3]) * 20) / 20));
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const tag = useMemo(() => {
+    if (scale < 2.1) {
+      const r = 11.5 / scale;
+      return { numberOnly: true, main: 14 / scale, sub: 0, w: r * 2, h: r * 2 };
+    }
+    const main = Math.max(3.1, 13 / scale);
+    const sub = Math.max(2.2, 11.5 / scale);
+    const w = Math.max(main * 3.2, sub * 4.1) + 2.6;
+    const k = Math.min(1, 21 / w); // the narrowest plot is 22 m wide
+    return { numberOnly: false, main: main * k, sub: sub * k, w: w * k, h: (main * 1.15 + sub * 1.15 + 2) * k };
+  }, [scale]);
 
   const mapped = plots.filter((p): p is Plot & { polygon: V[] } => Boolean(p.polygon));
   const trees = useMemo(() => TREES(mapped.map((p) => p.polygon)), []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -173,46 +200,16 @@ export function MasterPlan() {
           poly: [toEstate(layout, u.x, u.y), toEstate(layout, u.x + u.w, u.y), toEstate(layout, u.x + u.w, u.y + u.d), toEstate(layout, u.x, u.y + u.d)] as V[],
         }));
         const poly = plot.polygon as V[];
-        return { plot, layout, units, poly, spot: labelSpot(poly, units.map((x) => x.poly)) };
+        return { plot, layout, units, poly, spot: labelSpot(poly, units.map((x) => x.poly), tag.w / 2, tag.h / 2) };
       }),
-    [placements],
+    [placements, tag],
   );
-
-  // A project was just added: zoom to its plot on the overall layout, then back out.
-  useEffect(() => {
-    if (!focusAt || Date.now() - focusAt > 1500 || still) return;
-    const poly = plots.find((p) => p.id === plotId)?.polygon as V[] | undefined;
-    if (!poly) return;
-    const xs = poly.map((p) => p[0]);
-    const ys = poly.map((p) => p[1]);
-    const w = Math.max(Math.max(...xs) - Math.min(...xs), (Math.max(...ys) - Math.min(...ys)) * 2) + 26;
-    const h = (w * HOME[3]) / HOME[2];
-    const near = [(Math.min(...xs) + Math.max(...xs)) / 2 - w / 2, -(Math.min(...ys) + Math.max(...ys)) / 2 - h / 2, w, h];
-    let run: { stop: () => void } | null = null;
-    const go = (to: number[], duration: number) => {
-      const from = [...box.current];
-      run = animate(0, 1, {
-        duration,
-        ease: [0.4, 0, 0.2, 1],
-        onUpdate: (t) => {
-          box.current = from.map((v, i) => v + (to[i] - v) * t);
-          svg.current?.setAttribute('viewBox', box.current.join(' '));
-        },
-      });
-    };
-    go(near, 0.8);
-    const back = setTimeout(() => go(HOME, 1.1), 2900);
-    return () => {
-      clearTimeout(back);
-      run?.stop();
-    };
-  }, [focusAt]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!mapped.length) return <div className="grid h-full place-items-center text-sm text-forest-900/70">The synced plots have no master-plan drawing.</div>;
 
   return (
-    <div className="absolute inset-0 overflow-hidden bg-[#93B565]" data-testid="master-plan">
-      <svg ref={svg} viewBox={box.current.join(' ')} className="h-full w-full" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Agri Estate layout with seven plots" style={{ overflow: 'visible' }}>
+    <div ref={box} className="absolute inset-0 overflow-hidden bg-[#93B565]" data-testid="master-plan">
+      <svg viewBox={HOME.join(' ')} className="h-full w-full" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Agri Estate layout with seven plots" style={{ overflow: 'visible' }}>
         <defs>
           <linearGradient id="mp-land" x1="0" y1="0" x2="1" y2="1">
             <stop offset="0" stopColor="#A9C779" />
@@ -242,7 +239,7 @@ export function MasterPlan() {
           </g>
         ))}
 
-        {items.map(({ plot, layout, units, poly }) => {
+        {items.map(({ plot, layout, units, poly, spot }) => {
           const active = plot.id === plotId;
           return (
             <g
@@ -278,23 +275,26 @@ export function MasterPlan() {
                 );
               })}
               {active && <polygon points={pts(poly)} fill="none" stroke="#B7802F" strokeWidth={1.1} strokeLinejoin="round" />}
-              {/* surveyed side lengths of the selected plot */}
+              {/* surveyed side lengths of the selected plot, once there is room to read them */}
               {active &&
+                scale >= 3.6 &&
                 poly.map((a, i) => {
                   const b = poly[(i + 1) % poly.length];
                   const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-                  if (len < 6) return null;
+                  const size = Math.max(1.9, 10.5 / scale);
+                  if (len < size * 4.4) return null;
                   const mx = (a[0] + b[0]) / 2;
                   const my = (a[1] + b[1]) / 2;
                   let [nx, ny] = [-(b[1] - a[1]) / len, (b[0] - a[0]) / len];
                   if (!pointInPoly(mx + nx * 0.5, my + ny * 0.5, poly)) [nx, ny] = [-nx, -ny];
-                  const [tx, ty] = [mx + nx * 1.7, my + ny * 1.7];
+                  const [tx, ty] = [mx + nx * size * 0.95, my + ny * size * 0.95];
                   if (units.some((u) => pointInPoly(tx, ty, u.poly))) return null;
+                  if (Math.abs(tx - spot[0]) < tag.w / 2 + size * 1.2 && Math.abs(ty - spot[1]) < tag.h / 2 + size * 0.8) return null; // under the name tag
                   let ang = (Math.atan2(-(b[1] - a[1]), b[0] - a[0]) * 180) / Math.PI;
                   if (ang > 90) ang -= 180;
                   if (ang < -90) ang += 180;
                   return (
-                    <text key={i} x={tx} y={-ty} fontSize={1.9} fontWeight={600} fill="#2A3526" textAnchor="middle" dominantBaseline="middle" transform={`rotate(${ang} ${tx} ${-ty})`} className="num">
+                    <text key={i} x={tx} y={-ty} fontSize={size} fontWeight={600} fill="#2A3526" textAnchor="middle" dominantBaseline="middle" transform={`rotate(${ang} ${tx} ${-ty})`} className="num">
                       {len.toFixed(2)} m
                     </text>
                   );
@@ -315,28 +315,28 @@ export function MasterPlan() {
 
         <g pointerEvents="none">
           <circle cx={ESTATE_BOREWELL[0]} cy={-ESTATE_BOREWELL[1]} r={1.3} fill="#1F6F8B" stroke="#fff" strokeWidth={0.4} />
-          <text x={ESTATE_ENTRY.at[0] + 3.4} y={-ESTATE_ENTRY.at[1] + 1.2} fontSize={2.7} fill="#2A3526" fontWeight={700} stroke="#A9C779" strokeWidth={0.7} style={{ paintOrder: 'stroke' }}>
-            Estate entrance
+          <text x={ESTATE_ENTRY.at[0] + 3.4} y={-ESTATE_ENTRY.at[1] + 1.2} fontSize={Math.max(2.7, 11.5 / scale)} fill="#2A3526" fontWeight={700} stroke="#A9C779" strokeWidth={0.7} style={{ paintOrder: 'stroke' }}>
+            {tag.numberOnly ? 'Entrance' : 'Estate entrance'}
           </text>
           {items.map(({ plot, units, spot }) => {
             const active = plot.id === plotId;
             const sub = units.length ? `${units.length} unit${units.length > 1 ? 's' : ''}` : `${plot.cents} cents`;
-            if (phone)
+            if (tag.numberOnly)
               return (
                 <g key={plot.id} transform={`translate(${spot[0]} ${-spot[1]})`}>
-                  <circle r={5} fill={active ? '#2A3526' : '#FFFDF6'} />
-                  <text y={2.5} textAnchor="middle" fontSize={7} fontWeight={700} fill={active ? '#F2DDB0' : '#2A3526'}>
+                  <circle r={tag.w / 2} fill={active ? '#2A3526' : '#FFFDF6'} />
+                  <text y={tag.main * 0.36} textAnchor="middle" fontSize={tag.main} fontWeight={700} fill={active ? '#F2DDB0' : '#2A3526'}>
                     {plot.number}
                   </text>
                 </g>
               );
             return (
               <g key={plot.id} transform={`translate(${spot[0]} ${-spot[1]})`}>
-                <rect x={-7.6} y={-3.6} width={15.2} height={7.2} rx={2.2} fill={active ? '#2A3526' : '#FFFDF6'} fillOpacity={active ? 0.95 : 0.86} />
-                <text y={-0.3} textAnchor="middle" fontSize={3.1} fontWeight={700} fill={active ? '#F2DDB0' : '#2A3526'}>
+                <rect x={-tag.w / 2} y={-tag.h / 2} width={tag.w} height={tag.h} rx={tag.h * 0.26} fill={active ? '#2A3526' : '#FFFDF6'} fillOpacity={active ? 0.95 : 0.86} />
+                <text y={-tag.h / 2 + 1 + tag.main * 0.88} textAnchor="middle" fontSize={tag.main} fontWeight={700} fill={active ? '#F2DDB0' : '#2A3526'}>
                   Plot {plot.number}
                 </text>
-                <text y={2.5} textAnchor="middle" fontSize={2.2} fontWeight={500} fill={active ? '#FFFDF6' : '#4F6B47'} className="num">
+                <text y={tag.h / 2 - 0.85 - tag.sub * 0.2} textAnchor="middle" fontSize={tag.sub} fontWeight={500} fill={active ? '#FFFDF6' : '#4F6B47'} className="num">
                   {sub}
                 </text>
               </g>

@@ -205,7 +205,7 @@ export function buildSite(plot: Plot): SiteGeometry {
   return siteData(plot).site;
 }
 
-/* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ packer â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+/* ───────────── packer ───────────── */
 interface Unit {
   projectId: string;
   index: number;
@@ -226,9 +226,15 @@ function prefix(blocked: Uint8Array, nx: number, ny: number) {
   return P;
 }
 
-function packOnGrid(sd: SiteData, units: Unit[]) {
+/** Places `units` bottom-left first. `fixed` units already on the plot keep their spot and their aisle. */
+function packOnGrid(sd: SiteData, units: Unit[], fixed: PlacedUnit[] = []) {
   const { nx, ny } = sd.grid;
   const blocked = sd.grid.blocked.slice();
+  const a = Math.ceil(AISLE_FT / CELL);
+  const block = (i0: number, j0: number, cw: number, ch: number) => {
+    for (let j = Math.max(0, j0 - a); j < Math.min(ny, j0 + ch + a); j++) for (let i = Math.max(0, i0 - a); i < Math.min(nx, i0 + cw + a); i++) blocked[j * nx + i] = 1;
+  };
+  for (const u of fixed) block(Math.round(u.x / CELL), Math.round(u.y / CELL), Math.ceil(u.w / CELL - 1e-6), Math.ceil(u.d / CELL - 1e-6));
   let P = prefix(blocked, nx, ny);
   const sum = (i: number, j: number, w: number, h: number) => {
     const s = nx + 1;
@@ -237,7 +243,6 @@ function packOnGrid(sd: SiteData, units: Unit[]) {
   const sorted = [...units].sort((a, c) => c.w * c.d - a.w * a.d || a.projectId.localeCompare(c.projectId) || a.index - c.index);
   const placed: PlacedUnit[] = [];
   const unplaced: { projectId: string; index: number }[] = [];
-  const a = Math.ceil(AISLE_FT / CELL);
 
   for (const u of sorted) {
     let best: { i: number; j: number; w: number; d: number; rotated: boolean } | null = null;
@@ -268,8 +273,7 @@ function packOnGrid(sd: SiteData, units: Unit[]) {
     }
     const cw = Math.ceil(best.w / CELL - 1e-6);
     const ch = Math.ceil(best.d / CELL - 1e-6);
-    for (let j = Math.max(0, best.j - a); j < Math.min(ny, best.j + ch + a); j++)
-      for (let i = Math.max(0, best.i - a); i < Math.min(nx, best.i + cw + a); i++) blocked[j * nx + i] = 1;
+    block(best.i, best.j, cw, ch);
     P = prefix(blocked, nx, ny);
     placed.push({ key: `${u.projectId}-${u.index}`, projectId: u.projectId, index: u.index, rotated: best.rotated, x: best.i * CELL, y: best.j * CELL, w: best.w, d: best.d });
   }
@@ -313,9 +317,46 @@ function expand(sd: SiteData, selections: Selections, projects: Map<string, Proj
   return units;
 }
 
+function toResult(site: SiteGeometry, placed: PlacedUnit[], unplaced: LayoutResult['unplaced']): LayoutResult {
+  const footprintSqft = placed.reduce((s, u) => s + u.w * u.d, 0);
+  const allocatedSqft = site.infraSqft + footprintSqft;
+  return {
+    site,
+    placed,
+    unplaced,
+    fits: unplaced.length === 0,
+    footprintSqft,
+    allocatedSqft,
+    freeSqft: Math.max(0, site.totalSqft - allocatedSqft),
+    utilizationPct: (allocatedSqft / site.totalSqft) * 100,
+  };
+}
+
+/**
+ * Arrangements to keep, looked up by the very selections object the store holds.
+ * Trial selections (does one more fit?) are new objects, so they are always packed afresh.
+ */
+const keptLayouts = new WeakMap<Selections, { plot: Plot; projects: Project[]; layout: LayoutResult }>();
+
+/**
+ * Call when a plot's selections change from `prev` to `next`: units that remain keep their
+ * place and only the new ones are fitted in around them. If the new units need the others to
+ * move, nothing is recorded and the plot is packed afresh.
+ */
+export function keepArrangement(plot: Plot, projects: Project[], prev: Selections, next: Selections) {
+  const stay = computeLayout(plot, projects, prev).placed.filter((u) => u.index < (next[u.projectId] ?? 0));
+  const keys = new Set(stay.map((u) => u.key));
+  const sd = siteData(plot);
+  const fresh = expand(sd, next, new Map(projects.map((p) => [p.id, p]))).filter((u) => !keys.has(`${u.projectId}-${u.index}`));
+  const res = packOnGrid(sd, fresh, stay);
+  if (!res.unplaced.length) keptLayouts.set(next, { plot, projects, layout: toResult(sd.site, [...stay, ...res.placed], []) });
+}
+
 const layoutCache = new WeakMap<Project[], WeakMap<Plot, Map<string, LayoutResult>>>();
 
 export function computeLayout(plot: Plot, projects: Project[], selections: Selections): LayoutResult {
+  const kept = keptLayouts.get(selections);
+  if (kept && kept.plot === plot && kept.projects === projects) return kept.layout;
   const key = Object.entries(selections)
     .filter(([, q]) => q > 0)
     .sort(([a], [b]) => a.localeCompare(b))
@@ -345,18 +386,7 @@ export function computeLayout(plot: Plot, projects: Project[], selections: Selec
     }
   }
 
-  const footprintSqft = placed.reduce((s, u) => s + u.w * u.d, 0);
-  const allocatedSqft = site.infraSqft + footprintSqft;
-  const result: LayoutResult = {
-    site,
-    placed,
-    unplaced,
-    fits: unplaced.length === 0,
-    footprintSqft,
-    allocatedSqft,
-    freeSqft: Math.max(0, site.totalSqft - allocatedSqft),
-    utilizationPct: (allocatedSqft / site.totalSqft) * 100,
-  };
+  const result = toResult(site, placed, unplaced);
   if (cache.size > 600) cache.clear();
   cache.set(key, result);
   return result;

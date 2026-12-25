@@ -169,43 +169,32 @@ function TourRig({ shot }: { shot: TourShot }) {
   return null;
 }
 
-/** After a project is added: fly to the selected plot, then return to the whole estate. */
-function FocusRig() {
-  const { camera, controls } = useThree() as unknown as { camera: THREE.PerspectiveCamera; controls: { target: THREE.Vector3; update: () => void; addEventListener: (e: string, f: () => void) => void; removeEventListener: (e: string, f: () => void) => void } | null };
-  const focusAt = useEstateStore((s) => s.focusAt);
-  const plotId = useEstateStore((s) => s.plotId);
-  const placements = useEstatePlacements();
-  const run = useRef<{ t: number } | null>(null);
-  const seen = useRef(0);
+const FOV = 34;
+const VIEW_DIR = new THREE.Vector3(0.1, 0.72, 0.6).normalize();
+/** Camera distance that shows all seven plots in a canvas of this shape. */
+function estateDistance(aspect: number) {
+  const t = 2 * Math.tan(THREE.MathUtils.degToRad(FOV / 2));
+  return Math.max((EXT_Z * 1.05) / t, (EXT_X * 1.12) / (t * aspect));
+}
 
+/** Keeps the whole estate in frame when the window changes, until the visitor moves the camera. */
+function FitEstate() {
+  const { camera, size, controls } = useThree() as unknown as { camera: THREE.PerspectiveCamera; size: { width: number; height: number }; controls: { update: () => void; addEventListener: (e: string, f: () => void) => void; removeEventListener: (e: string, f: () => void) => void } | null };
+  const moved = useRef(false);
   useEffect(() => {
     if (!controls) return;
-    const stop = () => {
-      run.current = null;
+    const start = () => {
+      moved.current = true;
     };
-    controls.addEventListener('start', stop);
-    return () => controls.removeEventListener('start', stop);
+    controls.addEventListener('start', start);
+    return () => controls.removeEventListener('start', start);
   }, [controls]);
-
-  useFrame((_, dt) => {
-    if (focusAt !== seen.current) {
-      seen.current = focusAt;
-      if (Date.now() - focusAt < 8000) run.current = { t: 0 };
-    }
-    const r = run.current;
-    const p = placements.find((x) => x.plot.id === plotId);
-    if (!r || !p || !controls) return;
-    r.t += Math.min(dt, 0.1);
-    const near = r.t < 3.6;
-    const d = ESTATE_EXT * 0.95;
-    const target = near ? new THREE.Vector3(p.pos[0], 0, p.pos[1]) : new THREE.Vector3(0, 0, 0);
-    const goal = near ? new THREE.Vector3(p.pos[0] + 5, 13, p.pos[1] + 15) : new THREE.Vector3(d * 0.1, d * 0.72, d * 0.6);
-    const k = 1 - Math.exp(-dt * 2.4);
-    camera.position.lerp(goal, k);
-    controls.target.lerp(target, k);
-    controls.update();
-    if (r.t > 6.6) run.current = null;
-  });
+  useEffect(() => {
+    if (moved.current || !size.height) return;
+    camera.position.copy(VIEW_DIR).multiplyScalar(estateDistance(size.width / size.height));
+    camera.lookAt(0, 0, 0);
+    controls?.update();
+  }, [camera, controls, size.width, size.height]);
   return null;
 }
 
@@ -220,7 +209,7 @@ export default function Estate3D({ shot, labels = true }: { shot?: TourShot; lab
     <Canvas
       shadows="soft"
       dpr={[1, quality === 'cinematic' ? 2 : 1.5]}
-      camera={{ position: [dist * 0.1, dist * 0.72, dist * 0.6], fov: 34, near: 0.2, far: 12000 }}
+      camera={{ position: [dist * 0.1, dist * 0.72, dist * 0.6], fov: FOV, near: 0.2, far: 12000 }}
       gl={{ antialias: quality !== 'cinematic', preserveDrawingBuffer: true, powerPreference: 'high-performance' }}
       data-testid="estate-3d"
     >
@@ -235,7 +224,7 @@ export default function Estate3D({ shot, labels = true }: { shot?: TourShot; lab
         <Borewell />
         <Plots interactive={!shot} labels={labels} />
       </Suspense>
-      {!shot && <FocusRig />}
+      {!shot && <FitEstate />}
       {shot ? <TourRig shot={shot} /> : <OrbitControls makeDefault enableDamping dampingFactor={0.08} maxPolarAngle={Math.PI / 2.15} minDistance={4} maxDistance={ext * 2.6} />}
       <PostFX quality={quality} aoRadius={0.7} vignette={shot ? 0.62 : 0.5} />
     </Canvas>

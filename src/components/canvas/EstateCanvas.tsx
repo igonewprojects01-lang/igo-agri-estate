@@ -1,9 +1,7 @@
 import { motion } from 'framer-motion';
 import { Component, lazy, Suspense, type ReactNode } from 'react';
-import { useLayout, usePlot } from '../../store/selectors';
 import { useEstateStore } from '../../store/useEstateStore';
 import type { ViewMode } from '../../types';
-import { formatNum } from '../../utils/format';
 import { enterFullscreen, exitFullscreen } from '../../utils/fullscreen';
 import { IconExpand, IconShrink } from '../icons';
 import { MasterPlan } from './MasterPlan';
@@ -62,39 +60,6 @@ function Loading() {
   );
 }
 
-/** How much of the selected plot is used. */
-function AreaBar() {
-  const layout = useLayout();
-  const plot = usePlot();
-  const total = layout.site.totalSqft;
-  const infra = (layout.site.infraSqft / total) * 100;
-  const used = (layout.footprintSqft / total) * 100;
-  return (
-    <div className="num flex flex-wrap items-center gap-x-4 gap-y-1.5 px-4 py-3 text-[13px]" data-testid="area-overlay">
-      <span className="font-semibold">
-        {plot.label}: <span data-testid="area-total">{formatNum(total)}</span> sq.ft.
-      </span>
-      <div className="h-2.5 min-w-[120px] flex-1 overflow-hidden rounded-full bg-forest-900/[0.14]" role="img" aria-label={`${Math.round(infra + used)} percent of the plot is used`}>
-        <div className="flex h-full">
-          <div className="h-full bg-[#B9A77D]" style={{ width: `${infra}%` }} />
-          <motion.div className="h-full bg-forest-700" initial={false} animate={{ width: `${used}%` }} transition={{ type: 'spring', stiffness: 120, damping: 20 }} />
-        </div>
-      </div>
-      <span className="text-forest-900/75">
-        <i className="mr-1.5 inline-block h-2.5 w-2.5 rounded-sm bg-[#B9A77D] align-middle" />
-        Road 12%
-      </span>
-      <span className="text-forest-900/75">
-        <i className="mr-1.5 inline-block h-2.5 w-2.5 rounded-sm bg-forest-700 align-middle" />
-        Projects <span data-testid="area-util">{used.toFixed(0)}%</span>
-      </span>
-      <span className="font-semibold">
-        <span data-testid="area-free">{formatNum(layout.freeSqft)}</span> sq.ft. free
-      </span>
-    </div>
-  );
-}
-
 export function EstateCanvas() {
   const view = useEstateStore((s) => s.view);
   const setView = useEstateStore((s) => s.setView);
@@ -115,7 +80,7 @@ export function EstateCanvas() {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex items-center gap-2 p-1.5">
+      <div className={`flex items-center gap-2 p-1.5 ${canvasFull ? 'bg-white/60' : ''}`}>
         <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto" role="tablist" aria-label="Choose a view">
           {VIEWS.map(({ key, label }) => (
             <button
@@ -124,7 +89,7 @@ export function EstateCanvas() {
               aria-selected={view === key}
               onClick={() => setView(key)}
               data-testid={`view-${key}`}
-              className={`relative min-h-[40px] whitespace-nowrap rounded-xl px-3.5 text-sm font-medium transition ${view === key ? 'text-forest-950' : 'text-forest-900/75 hover:bg-white/40 hover:text-forest-950'}`}
+              className={`relative min-h-[40px] whitespace-nowrap rounded-xl px-2.5 text-sm xl:px-3.5 font-medium transition ${view === key ? 'text-forest-950' : 'text-forest-900/75 hover:bg-white/40 hover:text-forest-950'}`}
             >
               {view === key && <motion.span layoutId="view-pill" className="absolute inset-0 rounded-xl bg-white/90 shadow" transition={{ type: 'spring', stiffness: 500, damping: 38 }} />}
               <span className="relative">{label}</span>
@@ -160,8 +125,6 @@ export function EstateCanvas() {
           </motion.div>
         {(view === '3d' || view === 'estate3d') && <LookControls />}
       </div>
-
-      <AreaBar />
     </div>
   );
 }

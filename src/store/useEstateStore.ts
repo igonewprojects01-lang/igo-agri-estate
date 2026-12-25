@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { DEFAULT_PLOT_ID, PRESETS, SEED_PLOTS, SEED_PROJECTS } from '../data/projectsData';
-import { fitSelections, fits, fitsOnEmpty, makeRoomFor } from '../engine/packing';
+import { fitSelections, fits, fitsOnEmpty, keepArrangement, makeRoomFor } from '../engine/packing';
 import { syncFromSheet } from '../services/sheetSync';
 import type { Plot, Project, Scenario, Selections, ShareModel, SyncStatus, ViewMode } from '../types';
 
@@ -31,8 +31,6 @@ interface EstateState {
   timeOfDay: 'morning' | 'noon' | 'golden';
   quality: 'cinematic' | 'balanced';
   presenting: boolean;
-  /** When a project was last added: the layout zooms to that plot */
-  focusAt: number;
   /** Map / 3D view fills the whole window */
   canvasFull: boolean;
   setCanvasFull: (v: boolean) => void;
@@ -100,8 +98,8 @@ function skippedMessage(projects: Project[], skipped: { projectId: string; count
   return `Insufficient land area — skipped ${names.join(', ')}`;
 }
 
-/** Adding a project always shows the overall layout, in 3D if the client is already looking at 3D. */
-const overallView = (v: ViewMode): ViewMode => (v === '3d' || v === 'estate3d' ? 'estate3d' : 'plan');
+/** The view stays where it is when a project is added; only the price list, which has no layout, gives way to it. */
+const overallView = (v: ViewMode): ViewMode => (v === 'prices' ? 'plan' : v);
 
 const initialPlot = getPlot(SEED_PLOTS, DEFAULT_PLOT_ID);
 const initialPlanMap = initialPlans(SEED_PLOTS);
@@ -129,7 +127,6 @@ export const useEstateStore = create<EstateState>()((set, get) => ({
   timeOfDay: 'morning',
   quality: 'cinematic',
   presenting: false,
-  focusAt: 0,
   canvasFull: false,
   setCanvasFull: (canvasFull) => set({ canvasFull }),
   page: typeof location !== 'undefined' && location.hash === '#plan' ? 'app' : 'home',
@@ -151,8 +148,9 @@ export const useEstateStore = create<EstateState>()((set, get) => ({
     // Each plot keeps its own plan; switching plots saves the current one.
     const saved = { ...plans, [plotId]: { presetId, selections } };
     const target = saved[plot.id] ?? { presetId: EMPTY_PRESET_ID, selections: {} };
-    const res = fitSelections(plot, projects, Object.entries(target.selections));
-    set({ plotId: plot.id, presetId: target.presetId, selections: res.selections, plans: saved, selectedKey: null, highlightProjectId: null });
+    // Same object back, same arrangement; refit only if a sheet sync changed the projects.
+    const kept = fits(plot, projects, target.selections) ? target.selections : fitSelections(plot, projects, Object.entries(target.selections)).selections;
+    set({ plotId: plot.id, presetId: target.presetId, selections: kept, plans: saved, selectedKey: null, highlightProjectId: null });
   },
 
   loadPreset: (id) => {
@@ -175,8 +173,8 @@ export const useEstateStore = create<EstateState>()((set, get) => ({
       );
       return;
     }
-    set({ selections: next, presetId: 'custom', highlightProjectId: projectId, selectedKey: null, view: overallView(get().view), focusAt: Date.now() });
-    get().showToast(`${projects.find((p) => p.id === projectId)?.name ?? projectId} placed on ${plot.label}`, 'success');
+    keepArrangement(plot, projects, selections, next);
+    set({ selections: next, presetId: 'custom', highlightProjectId: projectId, selectedKey: null, view: overallView(get().view) });
   },
 
   makeRoom: (projectId) => {
@@ -187,24 +185,28 @@ export const useEstateStore = create<EstateState>()((set, get) => ({
       get().showToast(`Insufficient land area for ${name(projectId)} on this plot`, 'warn');
       return;
     }
-    set({ selections: res.selections, presetId: 'custom', highlightProjectId: projectId, selectedKey: null, view: overallView(get().view), focusAt: Date.now() });
+    keepArrangement(getPlot(plots, plotId), projects, selections, res.selections);
+    set({ selections: res.selections, presetId: 'custom', highlightProjectId: projectId, selectedKey: null, view: overallView(get().view) });
     const removed = Object.entries(res.removed).map(([id, n]) => `${n}× ${name(id)}`);
     get().showToast(`Added ${name(projectId)}${removed.length ? ` — made room by removing ${removed.join(', ')}` : ''}`, 'success');
   },
 
   removeUnit: (projectId) => {
-    const { selections, selectedKey } = get();
+    const { plots, plotId, projects, selections, selectedKey } = get();
     const qty = (selections[projectId] ?? 0) - 1;
     const next = { ...selections };
     if (qty <= 0) delete next[projectId];
     else next[projectId] = qty;
+    keepArrangement(getPlot(plots, plotId), projects, selections, next);
     const stillThere = selectedKey && (!selectedKey.startsWith(`${projectId}-`) || Number(selectedKey.split('-').pop()) < qty);
     set({ selections: next, presetId: 'custom', selectedKey: stillThere ? selectedKey : null });
   },
 
   removeProject: (projectId) => {
-    const next = { ...get().selections };
+    const { plots, plotId, projects, selections } = get();
+    const next = { ...selections };
     delete next[projectId];
+    keepArrangement(getPlot(plots, plotId), projects, selections, next);
     const sel = get().selectedKey;
     set({ selections: next, presetId: 'custom', selectedKey: sel?.startsWith(`${projectId}-`) ? null : sel });
   },
