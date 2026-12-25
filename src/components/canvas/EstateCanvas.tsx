@@ -1,12 +1,14 @@
 import { motion } from 'framer-motion';
-import { Component, lazy, Suspense, type ReactNode } from 'react';
-import { useEstateStore } from '../../store/useEstateStore';
+import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
+import { Paused, useEstateStore } from '../../store/useEstateStore';
 import type { ViewMode } from '../../types';
+import { keepsViews } from '../../utils/device';
 import { enterFullscreen, exitFullscreen } from '../../utils/fullscreen';
 import { IconExpand, IconShrink } from '../icons';
 import { MasterPlan } from './MasterPlan';
 import { Plan2D } from './Plan2D';
 import { PriceList } from './PriceList';
+import { Preparing } from './Preparing';
 
 const Scene3D = lazy(() => import('./Scene3D'));
 const Estate3D = lazy(() => import('./Estate3D'));
@@ -32,7 +34,8 @@ function LookControls() {
         <option value="noon">Midday light</option>
         <option value="golden">Golden hour</option>
       </select>
-      <select id="quality" aria-label="3D detail" className={cls} value={quality} onChange={(e) => setQuality(e.target.value as 'cinematic' | 'balanced')}>
+      <select id="quality" aria-label="3D detail" className={cls} value={quality} onChange={(e) => setQuality(e.target.value as 'auto' | 'cinematic' | 'balanced')}>
+        <option value="auto">Auto detail</option>
         <option value="cinematic">High detail</option>
         <option value="balanced">Faster</option>
       </select>
@@ -50,15 +53,8 @@ class WebGLBoundary extends Component<{ children: ReactNode; fallback: ReactNode
   }
 }
 
-function Loading() {
-  return (
-    <div className="grid h-full place-items-center bg-gradient-to-b from-[#cfe3ee] to-[#b9c99a]">
-      <div className="flex items-center gap-3 rounded-full bg-white/85 px-4 py-2 text-sm text-forest-900 shadow">
-        <span className="h-3 w-3 animate-spin rounded-full border-2 border-forest-700 border-t-transparent" /> Preparing the estate model…
-      </div>
-    </div>
-  );
-}
+type View3D = 'estate3d' | '3d';
+const is3D = (v: ViewMode): v is View3D => v === 'estate3d' || v === '3d';
 
 export function EstateCanvas() {
   const view = useEstateStore((s) => s.view);
@@ -66,6 +62,13 @@ export function EstateCanvas() {
   const presenting = useEstateStore((s) => s.presenting);
   const canvasFull = useEstateStore((s) => s.canvasFull);
   const setCanvasFull = useEstateStore((s) => s.setCanvasFull);
+
+  const [opened, setOpened] = useState<View3D[]>([]);
+  useEffect(() => {
+    if (presenting) setOpened([]);
+    else if (is3D(view)) setOpened((o) => (o.includes(view) ? o : keepsViews() ? [...o, view] : [view]));
+    else if (!keepsViews()) setOpened([]);
+  }, [view, presenting]);
 
   async function toggleFull() {
     if (canvasFull) {
@@ -102,28 +105,26 @@ export function EstateCanvas() {
       </div>
 
       <div className="relative min-h-0 flex-1 overflow-hidden">
-          <motion.div key={view} className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.25 }}>
-            {presenting ? null : view === 'plan' ? (
-              <MasterPlan />
-            ) : view === 'prices' ? (
-              <PriceList />
-            ) : view === 'estate3d' ? (
-              <WebGLBoundary fallback={<MasterPlan />}>
-                <Suspense fallback={<Loading />}>
-                  <Estate3D />
-                </Suspense>
-              </WebGLBoundary>
-            ) : view === '3d' ? (
-              <WebGLBoundary fallback={<Plan2D mode="blueprint" />}>
-                <Suspense fallback={<Loading />}>
-                  <Scene3D />
-                </Suspense>
-              </WebGLBoundary>
-            ) : (
-              <Plan2D mode="blueprint" />
-            )}
+        {!presenting &&
+          (['estate3d', '3d'] as const).map((v) => {
+            const shown = v === view;
+            if (!shown && !opened.includes(v)) return null;
+            return (
+              <div key={v} className={`absolute inset-0 transition-opacity duration-200 ${shown ? 'opacity-100' : 'invisible opacity-0'}`} aria-hidden={!shown}>
+                <Paused.Provider value={!shown}>
+                  <WebGLBoundary fallback={v === 'estate3d' ? <MasterPlan /> : <Plan2D mode="blueprint" />}>
+                    <Suspense fallback={<Preparing />}>{v === 'estate3d' ? <Estate3D /> : <Scene3D />}</Suspense>
+                  </WebGLBoundary>
+                </Paused.Provider>
+              </div>
+            );
+          })}
+        {!presenting && !is3D(view) && (
+          <motion.div key={view} className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2 }}>
+            {view === 'plan' ? <MasterPlan /> : view === 'prices' ? <PriceList /> : <Plan2D mode="blueprint" />}
           </motion.div>
-        {(view === '3d' || view === 'estate3d') && <LookControls />}
+        )}
+        {is3D(view) && <LookControls />}
       </div>
     </div>
   );

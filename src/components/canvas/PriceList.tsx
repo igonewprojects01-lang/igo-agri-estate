@@ -6,7 +6,7 @@ import { formatINR, formatNum } from '../../utils/format';
 
 /** Plot-wise commercial calculation, as in the quotation, plus what is planned on each plot. */
 export function PriceList() {
-  const { plots, plotId, plans, selections, projects, scenario, share, setPlot } = useEstateStore();
+  const { plots, plotId, plans, selections, projects, scenario, share, setPlot } = useEstateStore((s) => s);
   const rows = useMemo(
     () =>
       plots.map((p) => {

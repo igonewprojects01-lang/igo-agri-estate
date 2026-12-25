@@ -1,4 +1,3 @@
-import { motion } from 'framer-motion';
 import { useEstateStore } from '../store/useEstateStore';
 import type { Plot } from '../types';
 
@@ -18,15 +17,22 @@ function Outline({ plot, active }: { plot: Plot; active: boolean }) {
   );
 }
 
+const GAP = 4;
 export function PlotPicker() {
   const plots = useEstateStore((s) => s.plots);
   const plotId = useEstateStore((s) => s.plotId);
   const plans = useEstateStore((s) => s.plans);
   const selections = useEstateStore((s) => s.selections);
   const setPlot = useEstateStore((s) => s.setPlot);
+  const at = plots.findIndex((p) => p.id === plotId);
   return (
     <div className="plots glass-panel h-full" role="tablist" aria-label="Choose a plot">
-      <div className="flex h-full gap-1 p-1.5">
+      <div className="relative m-1.5 flex h-[calc(100%-12px)]" style={{ gap: GAP }}>
+        <span
+          aria-hidden
+          className="absolute inset-y-0 left-0 rounded-xl bg-forest-900 shadow-lg transition-transform duration-300 ease-out"
+          style={{ width: `calc((100% - ${GAP * (plots.length - 1)}px) / ${plots.length})`, transform: `translateX(calc(${at} * (100% + ${GAP}px)))` }}
+        />
         {plots.map((p) => {
           const active = p.id === plotId;
           const units = Object.values((active ? selections : plans[p.id]?.selections) ?? {}).reduce((a, b) => a + b, 0);
@@ -39,9 +45,8 @@ export function PlotPicker() {
               aria-label={`${p.label}, ${sub}`}
               onClick={() => setPlot(p.id)}
               data-testid={`plot-${p.id}`}
-              className={`relative flex min-h-[52px] min-w-0 flex-1 items-center justify-center gap-2 rounded-xl transition ${active ? 'text-ivory' : 'text-forest-900 hover:bg-white/50'}`}
+              className={`relative flex min-h-[52px] min-w-0 flex-1 items-center justify-center gap-2 rounded-xl transition-colors duration-200 ${active ? 'text-ivory' : 'text-forest-900 hover:bg-white/50'}`}
             >
-              {active && <motion.span layoutId="plot-pill" className="absolute inset-0 rounded-xl bg-forest-900 shadow-lg" transition={{ type: 'spring', stiffness: 460, damping: 38 }} />}
               <span className="plots-shape relative">
                 <Outline plot={p} active={active} />
               </span>

@@ -4,6 +4,7 @@ import { plotCommercials } from '../data/estatePlan';
 import { SCENARIOS, SHARE_MODELS } from '../data/projectsData';
 import { projectMetrics, type EstateFinance } from '../engine/finance';
 import type { LayoutResult, Plot, Project, Scenario, Selections, ShareModel } from '../types';
+import { takeSnapshot } from '../utils/snapshot';
 import { FT_TO_M, formatMonths, formatNum, formatPct, formatRs } from '../utils/format';
 
 interface ProposalInput {
@@ -36,16 +37,6 @@ async function loadImage(url: string): Promise<string | null> {
   }
 }
 
-function snapshotEstate(): string | null {
-  const canvas = document.querySelector<HTMLCanvasElement>('[data-testid="scene-3d"] canvas, canvas');
-  if (!canvas) return null;
-  try {
-    return canvas.toDataURL('image/jpeg', 0.85);
-  } catch {
-    return null;
-  }
-}
-
 export async function generateProposalPdf(input: ProposalInput) {
   const { plot, layout, finance: f, projects, selections, scenario, share } = input;
   const pc = plotCommercials(plot);
@@ -54,7 +45,7 @@ export async function generateProposalPdf(input: ProposalInput) {
   const H = doc.internal.pageSize.getHeight();
   const M = 40;
   const logo = await loadImage(`${import.meta.env.BASE_URL}igo-logo.jpeg`);
-  const shot = snapshotEstate();
+  const shot = takeSnapshot();
   const date = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'long', year: 'numeric' });
 
   // Header band

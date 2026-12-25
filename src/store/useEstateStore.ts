@@ -1,6 +1,7 @@
+import { createContext, useContext, useRef } from 'react';
 import { create } from 'zustand';
 import { DEFAULT_PLOT_ID, PRESETS, SEED_PLOTS, SEED_PROJECTS } from '../data/projectsData';
-import { fitSelections, fits, fitsOnEmpty, keepArrangement, makeRoomFor } from '../engine/packing';
+import { fitSelections, fits, fitsOnEmpty, keepArrangement, makeRoomFor, maxAdditional } from '../engine/packing';
 import { syncFromSheet } from '../services/sheetSync';
 import type { Plot, Project, Scenario, Selections, ShareModel, SyncStatus, ViewMode } from '../types';
 
@@ -29,7 +30,11 @@ interface EstateState {
   toast: Toast | null;
   /** 3D look */
   timeOfDay: 'morning' | 'noon' | 'golden';
-  quality: 'cinematic' | 'balanced';
+  /** 'auto' picks high detail only where it still runs smoothly */
+  quality: 'auto' | 'cinematic' | 'balanced';
+  /** What the automatic check decided for this computer (null = not checked yet) */
+  autoTier: 'cinematic' | 'balanced' | null;
+  setAutoTier: (t: 'cinematic' | 'balanced') => void;
   presenting: boolean;
   /** Map / 3D view fills the whole window */
   canvasFull: boolean;
@@ -38,7 +43,7 @@ interface EstateState {
   page: 'home' | 'app';
   setPage: (p: 'home' | 'app') => void;
   setTimeOfDay: (t: 'morning' | 'noon' | 'golden') => void;
-  setQuality: (q: 'cinematic' | 'balanced') => void;
+  setQuality: (q: 'auto' | 'cinematic' | 'balanced') => void;
   setPresenting: (p: boolean) => void;
 
   setPlot: (id: string) => void;
@@ -108,7 +113,7 @@ const initial = initialPlanMap[initialPlot.id];
 let toastSeq = 0;
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
 
-export const useEstateStore = create<EstateState>()((set, get) => ({
+const store = create<EstateState>()((set, get) => ({
   plots: SEED_PLOTS,
   projects: SEED_PROJECTS,
   sync: { kind: 'seed' },
@@ -125,7 +130,9 @@ export const useEstateStore = create<EstateState>()((set, get) => ({
   settingsOpen: false,
   toast: null,
   timeOfDay: 'morning',
-  quality: 'cinematic',
+  quality: 'auto',
+  autoTier: null,
+  setAutoTier: (autoTier) => set({ autoTier }),
   presenting: false,
   canvasFull: false,
   setCanvasFull: (canvasFull) => set({ canvasFull }),
@@ -164,7 +171,7 @@ export const useEstateStore = create<EstateState>()((set, get) => ({
     const { plots, plotId, projects, selections } = get();
     const next = { ...selections, [projectId]: (selections[projectId] ?? 0) + 1 };
     const plot = getPlot(plots, plotId);
-    if (!fits(plot, projects, next)) {
+    if (!maxAdditional(plot, projects, selections, projectId, 1)) {
       get().showToast(
         fitsOnEmpty(plot, projects, projectId)
           ? 'This plot is already full — use “Make room” or remove a unit first'
@@ -251,3 +258,16 @@ export const useEstateStore = create<EstateState>()((set, get) => ({
     }
   },
 }));
+
+/** True around a 3D view that is kept ready but not shown: everything inside holds its last values, so clicks elsewhere stay instant. */
+export const Paused = createContext(false);
+
+function useStore<T>(pick: (s: EstateState) => T): T {
+  const paused = useContext(Paused);
+  const held = useRef<{ value: T } | null>(null);
+  return store((s) => {
+    if (!paused || !held.current) held.current = { value: pick(s) };
+    return held.current.value;
+  });
+}
+export const useEstateStore = Object.assign(useStore, { getState: store.getState, setState: store.setState, subscribe: store.subscribe });

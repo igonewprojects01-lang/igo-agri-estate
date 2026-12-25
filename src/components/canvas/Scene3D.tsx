@@ -1,5 +1,5 @@
 import { OrbitControls } from '@react-three/drei';
-import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { Suspense, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { pointInPoly } from '../../engine/packing';
@@ -7,7 +7,9 @@ import { useLayout, useProjectMap } from '../../store/selectors';
 import { useEstateStore } from '../../store/useEstateStore';
 import type { SiteGeometry } from '../../types';
 import { PlotSite } from './PlotSite';
-import { Countryside, PostFX, RendererSetup, SceneLighting, Terrain, WindClock, makeHeight, type TerrainSpec } from './realism';
+import { Countryside, RendererSetup, SceneLighting, Terrain, WindClock, makeHeight, type TerrainSpec } from './realism';
+import { Stage3D, useQuality } from './Stage3D';
+import { Stock } from './structures';
 import { S } from './three-utils';
 
 /* ───────────── Camera framing on plot change ───────────── */
@@ -39,28 +41,22 @@ export default function Scene3D() {
   const layout = useLayout();
   const site = layout.site;
   const map = useProjectMap();
+  const projects = useEstateStore((s) => s.projects);
   const selectUnit = useEstateStore((s) => s.selectUnit);
   const time = useEstateStore((s) => s.timeOfDay);
-  const quality = useEstateStore((s) => s.quality);
+  const quality = useQuality();
   const ext = Math.max(site.widthFt, site.depthFt) * S;
   const dist = ext * 1.0 + 6;
 
   const spec = useMemo<TerrainSpec>(() => ({ hw: (site.widthFt * S) / 2 + 1.5, hd: (site.depthFt * S) / 2 + 1.5, size: ext * 10 + 80 }), [site, ext]);
   const height = useMemo(() => makeHeight(spec), [spec]);
   const keepOut = useMemo(
-    () => (x: number, z: number) => pointInPoly(x / S + site.widthFt / 2, site.depthFt / 2 - z / S, site.polygon) || (Math.abs(x) < spec.hw + 1.5 && Math.abs(z) < spec.hd + 1.5),
+    () => (x: number, z: number) => pointInPoly(x / S + site.widthFt / 2, site.depthFt / 2 - z / S, site.polygon) || (Math.abs(x) < spec.hw + 5 && z > -spec.hd - 3 && z < spec.hd + 9),
     [site, spec],
   );
 
   return (
-    <Canvas
-      shadows="soft"
-      dpr={[1, quality === 'cinematic' ? 2 : 1.5]}
-      camera={{ position: [dist * 0.55, dist * 0.62, dist * 0.95], fov: 36, near: 0.1, far: 9000 }}
-      gl={{ antialias: quality !== 'cinematic', preserveDrawingBuffer: true, powerPreference: 'high-performance' }}
-      onPointerMissed={() => selectUnit(null)}
-      data-testid="scene-3d"
-    >
+    <Stage3D testId="scene-3d" snapshot aoRadius={0.5} camera={{ position: [dist * 0.55, dist * 0.62, dist * 0.95], fov: 36, near: 0.2, far: 2000 }} onPointerMissed={() => selectUnit(null)}>
       <RendererSetup quality={quality} time={time} />
       <WindClock />
       <SceneLighting time={time} ext={ext} quality={quality} />
@@ -68,10 +64,10 @@ export default function Scene3D() {
         <Terrain spec={spec} height={height} />
         <Countryside spec={spec} height={height} density={0.9} keepOut={keepOut} />
         <PlotSite site={site} placed={layout.placed} projects={map} />
+        <Stock projects={projects} />
       </Suspense>
       <OrbitControls makeDefault enableDamping dampingFactor={0.08} maxPolarAngle={Math.PI / 2.12} minDistance={2} maxDistance={ext * 3 + 30} target={[0, 0, 0]} />
       <CameraRig site={site} />
-      <PostFX quality={quality} aoRadius={0.5} />
-    </Canvas>
+    </Stage3D>
   );
 }

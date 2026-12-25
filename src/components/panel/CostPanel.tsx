@@ -1,4 +1,3 @@
-import { motion } from 'framer-motion';
 import { useMemo } from 'react';
 import { SCENARIOS, SHARE_MODELS } from '../../data/projectsData';
 import { computeFinance, projectMetrics, projectPnl } from '../../engine/finance';
@@ -72,9 +71,9 @@ export function CostPanel({ onDetails, onHide }: { onDetails: () => void; onHide
           {plot.label}: {formatNum(total)} sq.ft.
         </span>
         <div className="h-2.5 min-w-[36px] flex-1 overflow-hidden rounded-full bg-forest-900/[0.14]" role="img" aria-label={`${Math.round(road + used)} percent of the plot is used`}>
-          <div className="flex h-full">
-            <div className="h-full bg-[#B9A77D]" style={{ width: `${road}%` }} />
-            <motion.div className="h-full bg-forest-700" initial={false} animate={{ width: `${used}%` }} transition={{ type: 'spring', stiffness: 120, damping: 20 }} />
+          <div className="relative h-full">
+            <div className="absolute inset-y-0 left-0 bg-[#B9A77D]" style={{ width: `${road}%` }} />
+            <div className="use-bar absolute inset-y-0 w-full bg-forest-700" style={{ left: `${road}%`, transform: `scaleX(${used / 100})` }} />
           </div>
         </div>
         <span className="cost-roomy text-forest-900/85">
@@ -115,7 +114,7 @@ export function CostPanel({ onDetails, onHide }: { onDetails: () => void; onHide
                 <td className={`${td} ${line}`}>–</td>
               </tr>
               {lines.map((l) => (
-                <motion.tr key={`${l.p.id}-${l.qty}`} initial={{ backgroundColor: 'rgba(216,185,138,0.8)' }} animate={{ backgroundColor: 'rgba(216,185,138,0)' }} transition={{ duration: 1.8 }} data-testid={`line-${l.p.id}`}>
+                <tr key={`${l.p.id}-${l.qty}`} className="line-new" data-testid={`line-${l.p.id}`}>
                   <td className={`${first} ${line}`}>
                     {l.p.name}
                     <span className="ml-1.5 whitespace-nowrap font-semibold text-forest-700">× {l.qty}</span>
@@ -126,7 +125,7 @@ export function CostPanel({ onDetails, onHide }: { onDetails: () => void; onHide
                   </td>
                   <td className={`${td} ${line} cost-roomy`}>{formatINR(l.sales)}</td>
                   <td className={`${td} ${line} font-semibold text-forest-700`}>{formatINR(l.profit)}</td>
-                </motion.tr>
+                </tr>
               ))}
               {!has && (
                 <tr>

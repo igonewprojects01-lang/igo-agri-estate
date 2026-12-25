@@ -1,30 +1,13 @@
-import { motion } from 'framer-motion';
-import { Component, lazy, Suspense, useRef, type ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { ESTATE_PLOTS, ESTATE_TOTAL_CENTS, ESTATE_TOTAL_SQFT, GST_PCT, RATE_PER_SQFT, RATE_WITH_GST, plotCommercials } from '../../data/estatePlan';
 import { SHARE_MODELS } from '../../data/projectsData';
 import { projectMetrics } from '../../engine/finance';
 import { useEstateStore } from '../../store/useEstateStore';
 import type { Plot, ViewMode } from '../../types';
 import { formatINR, formatMonths, formatNum } from '../../utils/format';
-import { ESTATE_EXT } from '../canvas/estateGeometry';
 import { FarmBackdrop } from '../farmArt';
 import { ProjectMedia } from '../ProjectMedia';
-
-const Estate3D = lazy(() => import('../canvas/Estate3D'));
-
-const HERO_SHOT = { target: [0, 0, 0] as [number, number, number], distance: ESTATE_EXT * 0.92, pitch: 33, yaw: -28, drift: 1.3 };
-/** Phones: the 3D sits in the top half above the text, so pull back to fit the narrow width and look down more. */
-const HERO_SHOT_PHONE = { target: [0, 0, 0] as [number, number, number], distance: ESTATE_EXT * 1.25, pitch: 48, yaw: -28, drift: 1.3 };
-
-class Quiet extends Component<{ children: ReactNode }, { failed: boolean }> {
-  state = { failed: false };
-  static getDerivedStateFromError() {
-    return { failed: true };
-  }
-  render() {
-    return this.state.failed ? null : this.props.children;
-  }
-}
+import { HeroFilm } from './HeroFilm';
 
 /** Plot outline as an SVG path, fitted into a w×h box (north up). */
 function plotPath(poly: [number, number][], w: number, h: number, pad = 6) {
@@ -102,7 +85,6 @@ export function Landing() {
   const setPresenting = useEstateStore((s) => s.setPresenting);
   const plans = useEstateStore((s) => s.plans);
   const presenting = useEstateStore((s) => s.presenting);
-  const narrow = typeof window !== 'undefined' && window.innerWidth < 768;
   const scroller = useRef<HTMLDivElement>(null);
 
   const open = (plotId?: string, view: ViewMode = 'plan') => {
@@ -127,20 +109,20 @@ export function Landing() {
   return (
     <div ref={scroller} className="h-full overflow-y-auto overflow-x-clip bg-ivory text-forest-950" data-testid="landing">
       {/* ── nav ── */}
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-forest-950/85 text-ivory backdrop-blur-xl">
+      <header className="sticky top-0 z-30 border-b border-white/10 bg-forest-950/95 text-ivory">
         <div className="mx-auto flex max-w-[1240px] items-center gap-4 px-4 py-3 sm:px-6">
           <button onClick={() => scroller.current?.scrollTo({ top: 0, behavior: 'smooth' })} className="flex items-center gap-3" aria-label="Back to top">
             <span className="h-10 w-[100px] overflow-hidden rounded-lg bg-white ring-2 ring-gold-500/70">
               <img src={`${import.meta.env.BASE_URL}igo-logo.jpeg`} alt="IGO Group logo" className="h-full w-full object-cover" style={{ objectPosition: '50% 52%' }} />
             </span>
-            <span className="hidden text-left leading-tight sm:block">
+            <span className="hidden whitespace-nowrap text-left leading-tight sm:block">
               <span className="block font-display text-lg font-bold">
                 IGO <span className="text-gold-400">Agri Estate</span>
               </span>
               <span className="block text-xs text-ivory/60">IGO Agri Techfarms</span>
             </span>
           </button>
-          <nav className="ml-auto hidden items-center gap-1 md:flex">
+          <nav className="ml-auto hidden items-center gap-1 whitespace-nowrap lg:flex">
             {[
               ['plots', 'Plots'],
               ['projects', 'Projects'],
@@ -152,7 +134,7 @@ export function Landing() {
               </button>
             ))}
           </nav>
-          <button onClick={() => open()} className="btn-gold ml-auto md:ml-2" data-testid="open-configurator">
+          <button onClick={() => open()} className="btn-gold ml-auto whitespace-nowrap lg:ml-2" data-testid="open-configurator">
             Plan your plot <Arrow />
           </button>
         </div>
@@ -160,24 +142,25 @@ export function Landing() {
 
       {/* ── hero ── */}
       <section className="relative isolate overflow-hidden bg-forest-950 text-ivory">
-        <div className="absolute inset-x-0 top-0 -z-10 h-[56svh] bg-[linear-gradient(180deg,#9DB8C9_0%,#C9D6BE_55%,#7E9363_100%)] md:inset-0 md:h-auto">
-          {!presenting && (
-            <Quiet>
-              <Suspense fallback={null}>
-                <Estate3D shot={narrow ? HERO_SHOT_PHONE : HERO_SHOT} labels={false} />
-              </Suspense>
-            </Quiet>
-          )}
+        {/* Phones and tablets: the film fills the top half and fades into the text below it. Wider screens: it fills the section, darkened behind the text. */}
+        <div className="absolute inset-x-0 top-0 -z-10 h-[56svh] bg-[linear-gradient(180deg,#C3D0D6_0%,#DCE4DC_22%,#8FAE58_45%,#7E9363_100%)] lg:inset-0 lg:h-auto">
+          <HeroFilm hold={presenting} />
+          <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(22,29,20,0)_38%,rgba(22,29,20,0.8)_70%,#161D14_100%)] lg:bg-[linear-gradient(90deg,rgba(22,29,20,0.94)_0%,rgba(22,29,20,0.86)_38%,rgba(22,29,20,0.62)_54%,rgba(22,29,20,0.1)_74%,rgba(22,29,20,0)_100%)] xl:bg-[linear-gradient(90deg,rgba(22,29,20,0.94)_0%,rgba(22,29,20,0.82)_34%,rgba(22,29,20,0.5)_50%,rgba(22,29,20,0.08)_70%,rgba(22,29,20,0)_100%)]" />
+          <div className="absolute inset-x-0 bottom-0 hidden h-40 bg-gradient-to-t from-forest-950 to-transparent lg:block" />
         </div>
-        <div className="pointer-events-none absolute inset-0 -z-10 bg-[linear-gradient(90deg,rgba(22,29,20,0.92)_0%,rgba(22,29,20,0.72)_38%,rgba(22,29,20,0.12)_70%,rgba(22,29,20,0)_100%)] max-md:bg-[linear-gradient(180deg,rgba(22,29,20,0.15)_0%,rgba(22,29,20,0.85)_55%,rgba(22,29,20,0.95)_100%)]" />
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-40 bg-gradient-to-t from-forest-950 to-transparent" />
 
-        <div className="mx-auto flex min-h-[calc(100svh-66px)] max-w-[1240px] flex-col justify-end px-4 pb-8 pt-[38vh] sm:px-6 md:justify-center md:pt-16">
-          <motion.div initial={false} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, ease: 'easeOut' }} className="max-w-[560px]">
+        <div className="mx-auto flex min-h-[calc(100svh-66px)] max-w-[1240px] flex-col justify-end px-4 pb-8 pt-[38vh] sm:px-6 lg:justify-center lg:pt-16">
+          <div className="max-w-[560px]">
             <p className="mb-4 inline-flex items-center gap-2 rounded-full border border-gold-500/40 bg-forest-950/50 px-3 py-1 text-sm text-gold-300">
               <span className="h-1.5 w-1.5 rounded-full bg-gold-400" /> 7 plots · registered in your name
             </p>
-            <h1 className="font-display text-[clamp(34px,5vw,54px)] font-bold leading-[1.05]">Farmland you own, with a working farm on it.</h1>
+            <h1 className="font-display text-[clamp(34px,5vw,54px)] font-bold leading-[1.05]">
+              Farmland you own,
+              <br />
+              with a working
+              <br />
+              farm on it.
+            </h1>
             <p className="mt-5 max-w-[52ch] text-[17px] leading-relaxed text-ivory/80">
               Choose a plot in the IGO Agri Estate, add goat, seabass or mud crab units, and see the layout, cost and returns before you invest. IGO can build and run the farm for you.
             </p>
@@ -192,12 +175,12 @@ export function Landing() {
                 Watch the estate tour
               </button>
             </div>
-          </motion.div>
+          </div>
 
-          <div className="mt-10 grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-white/10 bg-white/10 sm:grid-cols-3 lg:grid-cols-5">
+          <div className="mt-10 grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-white/10 bg-white/10 sm:grid-cols-5">
             {stats.map((s, i) => (
-              <div key={s.l} className={`bg-forest-950/80 px-4 py-4 backdrop-blur ${i === 4 ? 'col-span-2 sm:col-span-1' : ''}`}>
-                <div className="num font-display text-[26px] font-bold leading-none text-gold-300">{s.v}</div>
+              <div key={s.l} className={`bg-forest-950/85 px-4 py-4 sm:px-3 lg:px-4 ${i === 4 ? 'col-span-2 sm:col-span-1' : ''}`}>
+                <div className="num font-display text-[26px] font-bold leading-none text-gold-300 sm:text-[22px] md:text-[26px]">{s.v}</div>
                 <div className="mt-1.5 text-[13px] text-ivory/65">{s.l}</div>
               </div>
             ))}
@@ -221,18 +204,14 @@ export function Landing() {
           </div>
 
           <div className="mt-10 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {ESTATE_PLOTS.map((p, i) => {
+            {ESTATE_PLOTS.map((p) => {
               const c = plotCommercials(p);
               const n = planned(p);
               return (
-                <motion.button
+                <button
                   key={p.id}
-                  initial={{ opacity: 0, y: 14 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true, margin: '-40px' }}
-                  transition={{ duration: 0.45, delay: i * 0.04 }}
                   onClick={() => open(p.id)}
-                  className="group flex flex-col overflow-hidden rounded-2xl border border-forest-900/10 bg-white text-left shadow-[0_1px_0_rgba(22,29,20,0.04),0_12px_30px_-18px_rgba(22,29,20,0.35)] transition hover:-translate-y-0.5 hover:shadow-[0_18px_40px_-18px_rgba(22,29,20,0.45)]"
+                  className="rise group flex flex-col overflow-hidden rounded-2xl border border-forest-900/10 bg-white text-left shadow-[0_1px_0_rgba(22,29,20,0.04),0_12px_30px_-18px_rgba(22,29,20,0.35)] transition hover:-translate-y-0.5 hover:shadow-[0_18px_40px_-18px_rgba(22,29,20,0.45)]"
                   data-testid={`landing-plot-${p.id}`}
                 >
                   <div className="relative h-[150px] bg-[#EEF0E6]">
@@ -253,12 +232,12 @@ export function Landing() {
                       Plan this plot <Arrow />
                     </span>
                   </div>
-                </motion.button>
+                </button>
               );
             })}
             <button
               onClick={() => open(undefined, 'estate3d')}
-              className="flex flex-col overflow-hidden rounded-2xl bg-forest-900 text-left text-ivory shadow-[0_12px_30px_-18px_rgba(22,29,20,0.6)] transition hover:-translate-y-0.5"
+              className="rise flex flex-col overflow-hidden rounded-2xl bg-forest-900 text-left text-ivory shadow-[0_12px_30px_-18px_rgba(22,29,20,0.6)] transition hover:-translate-y-0.5"
             >
               <div className="h-[150px] bg-forest-950/60 p-2">
                 <EstateMini />
@@ -281,7 +260,7 @@ export function Landing() {
           <FarmBackdrop />
         </div>
         <div className="mx-auto max-w-[1240px]">
-          <div className="glass-panel max-w-[640px] p-6">
+          <div className="glass-panel glass-solid max-w-[640px] p-6">
             <h2 className="font-display text-[clamp(30px,3.6vw,44px)] font-bold leading-[1.08]">Livestock and aquaculture, costed by IGO.</h2>
             <p className="mt-3 text-[16px] leading-relaxed text-forest-900/80">Each unit has a fixed size, so you can see exactly how it sits on your plot. Costs and profits come from IGO&rsquo;s ROI documents.</p>
           </div>
@@ -289,7 +268,7 @@ export function Landing() {
             {[...projects].sort((a, b) => b.category.localeCompare(a.category)).map((p) => {
               const m = projectMetrics(p, 'base', 'self');
               return (
-                <article key={p.id} className="glass-panel grid overflow-hidden xl:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)]" data-testid={`landing-project-${p.id}`}>
+                <article key={p.id} className="rise glass-panel glass-solid grid overflow-hidden xl:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)]" data-testid={`landing-project-${p.id}`}>
                   <ProjectMedia project={p} className="aspect-video max-sm:has-[canvas]:aspect-[4/3]" />
                   <div className="flex flex-col justify-center p-5 sm:p-7">
                     <h3 className="font-display text-[26px] font-bold leading-tight">{p.name}</h3>
@@ -329,7 +308,7 @@ export function Landing() {
           <div className="relative mt-10 grid grid-cols-1 gap-4 md:grid-cols-3">
             <div className="absolute left-[16%] right-[16%] top-8 hidden h-px bg-gradient-to-r from-gold-500/0 via-gold-500/60 to-gold-500/0 md:block" />
             {STEPS.map((s, i) => (
-              <div key={s.title} className="relative rounded-2xl border border-forest-900/10 bg-white p-6">
+              <div key={s.title} className="rise relative rounded-2xl border border-forest-900/10 bg-white p-6">
                 <span className="grid h-16 w-16 place-items-center rounded-2xl bg-forest-900 text-gold-300 shadow-[0_10px_24px_-12px_rgba(22,29,20,0.7)]">
                   <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                     {i === 1 ? (
@@ -361,7 +340,7 @@ export function Landing() {
           </div>
           <div className="mt-10 grid grid-cols-1 gap-4 md:grid-cols-3">
             {Object.values(SHARE_MODELS).map((m, i) => (
-              <div key={m.label} className={`rounded-2xl p-6 ${i === 1 ? 'bg-forest-900 text-ivory' : 'border border-forest-900/10 bg-white'}`}>
+              <div key={m.label} className={`rise rounded-2xl p-6 ${i === 1 ? 'bg-forest-900 text-ivory' : 'border border-forest-900/10 bg-white'}`}>
                 <div className={`text-sm font-semibold ${i === 1 ? 'text-gold-300' : 'text-forest-700'}`}>{m.label}</div>
                 <div className="mt-3 flex items-baseline gap-2">
                   <span className="num font-display text-[44px] font-bold leading-none">{m.investorPct}%</span>
@@ -379,7 +358,7 @@ export function Landing() {
 
       {/* ── closing call ── */}
       <section className="relative overflow-hidden bg-forest-950 px-4 py-16 text-ivory sm:px-6 md:py-20">
-        <div className="pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full bg-gold-500/15 blur-3xl" />
+        <div className="pointer-events-none absolute -right-24 -top-24 h-96 w-96 bg-[radial-gradient(closest-side,rgba(201,164,106,0.2),transparent)]" />
         <div className="mx-auto grid max-w-[1240px] items-center gap-8 md:grid-cols-[1.2fr_1fr]">
           <div>
             <h2 className="font-display text-[clamp(30px,3.6vw,44px)] font-bold leading-[1.08]">Start with a plot and see what it can earn.</h2>

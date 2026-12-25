@@ -4,11 +4,14 @@
     <meta charset="UTF-8" />
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23062C22'/><path d='M16 6c-5 4-7 9-5 15 1 3 3 5 5 5s4-2 5-5c2-6 0-11-5-15z' fill='%23D4AF37'/></svg>" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet" />
+    <meta name="theme-color" content="#161D14" />
+    <link rel="preload" href="/media/estate.jpg" as="image" media="(min-width: 1024px)" fetchpriority="high" />
+    <link rel="preload" href="/media/estate-tablet.jpg" as="image" media="(min-width: 768px) and (max-width: 1023px)" fetchpriority="high" />
+    <link rel="preload" href="/media/estate-phone.jpg" as="image" media="(max-width: 767px)" fetchpriority="high" />
+    <link rel="preload" href="/src/assets/fonts/inter.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/src/assets/fonts/playfair-display.woff2" as="font" type="font/woff2" crossorigin />
     <title>IGO Agri Estate — Interactive Land & ROI Configurator</title>
-    <meta name="claude:search" content="A landing page and interactive land and ROI planner for a seven-plot agricultural estate. The home page shows a live 3D view of the estate, plot cards drawn to their surveyed shapes, goat, seabass and mud crab projects and the ownership models. Visitors pick a plot, add livestock and aquaculture units, and see the layout in 3D or 2D with live cost, payback, profit-sharing and 5-year cashflow, then download a proposal." />
+    <meta name="claude:search" content="A landing page and interactive land and ROI planner for a seven-plot agricultural estate. The home page opens with a 3D film of the estate, then plot cards drawn to their surveyed shapes, goat, seabass and mud crab projects and the ownership models. Visitors pick a plot, add livestock and aquaculture units, and see the layout in 3D or 2D with live cost, payback, profit-sharing and 5-year cashflow, then download a proposal." />
   </head>
   <body>
     <div id="root"></div>

@@ -1,4 +1,9 @@
-/** Painted farmland behind the glass panels. Still on purpose: blurring moving art stalls phones. */
+import soft from '../assets/farm-soft.jpg';
+
+/** The same farmland out of focus, for behind the planner's glass panels. A small still picture, so it costs nothing to show. */
+export const SoftBackdrop = () => <img src={soft} alt="" className="pointer-events-none absolute inset-0 h-full w-full object-cover" />;
+
+/** Painted farmland behind the project cards on the home page. */
 export function FarmBackdrop() {
   return (
     <svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden>

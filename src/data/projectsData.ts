@@ -14,17 +14,6 @@ export const INFRA_RESERVE_PCT = 12;
 
 export const SEED_PLOTS: Plot[] = ESTATE_PLOTS;
 
-function dedupe(projects: Project[]) {
-  const seen = new Set<string>();
-  return projects.filter((p) => (seen.has(p.id) ? false : (seen.add(p.id), true)));
-}
-
-/** Synced rows win; seed projects the sheet does not mention stay available. */
-export function buildCatalog(sheetProjects: Project[]): Project[] {
-  const ids = new Set(sheetProjects.map((p) => p.id));
-  return dedupe([...sheetProjects, ...SHEET_PROJECTS.filter((p) => !ids.has(p.id))]);
-}
-
 export const SEED_PROJECTS: Project[] = SHEET_PROJECTS;
 
 /** Every plot starts from bare land; clearing a plot reloads this. */

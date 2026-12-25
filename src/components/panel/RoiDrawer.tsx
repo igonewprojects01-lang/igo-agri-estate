@@ -1,6 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { useEffect, useMemo } from 'react';
-import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts';
 import { SCENARIOS, SHARE_MODELS } from '../../data/projectsData';
 import { projectMetrics, projectPnl } from '../../engine/finance';
 import { useProjectMap } from '../../store/selectors';
@@ -8,6 +7,20 @@ import { useEstateStore } from '../../store/useEstateStore';
 import { formatINR, formatINRShort, formatMonths, formatNum, formatPct } from '../../utils/format';
 import { ProjectMedia } from '../ProjectMedia';
 import { IconExternal, IconFolder, IconSheet, IconX } from '../icons';
+
+/** Two-part ring: building the unit, and its first running costs. */
+function Ring({ pct }: { pct: number }) {
+  const c = 2 * Math.PI * 49;
+  const gap = pct > 0 && pct < 100 ? 3 : 0;
+  return (
+    <svg viewBox="0 0 130 130" className="h-[130px] w-full" aria-hidden>
+      <g fill="none" strokeWidth="22" transform="rotate(-90 65 65)">
+        <circle cx="65" cy="65" r="49" stroke="#11523F" strokeDasharray={`${Math.max(0, (c * pct) / 100 - gap)} ${c}`} />
+        <circle cx="65" cy="65" r="49" stroke="#D4AF37" strokeDasharray={`${Math.max(0, (c * (100 - pct)) / 100 - gap)} ${c}`} strokeDashoffset={-(c * pct) / 100} />
+      </g>
+    </svg>
+  );
+}
 
 export function RoiDrawer() {
   const id = useEstateStore((s) => s.drawerProjectId);
@@ -46,13 +59,13 @@ export function RoiDrawer() {
   return (
     <AnimatePresence>
       {p && data && (
-        <motion.div className="fixed inset-0 z-[90] flex justify-end bg-forest-950/40 backdrop-blur-[2px]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => close(null)}>
+        <motion.div className="fixed inset-0 z-[90] flex justify-end bg-forest-950/50" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => close(null)}>
           <motion.aside
             role="dialog"
             aria-label={`${p.name} ROI sheet`}
             data-testid="roi-drawer"
-            className="h-full w-full max-w-[560px] overflow-y-auto bg-ivory shadow-2xl"
-            initial={{ x: 60, opacity: 0.6 }}
+            className="h-full w-full max-w-[600px] overflow-y-auto bg-ivory shadow-2xl"
+            initial={{ x: 60, opacity: 0 }}
             animate={{ x: 0, opacity: 1 }}
             exit={{ x: 80, opacity: 0 }}
             transition={{ type: 'spring', stiffness: 320, damping: 34 }}
@@ -73,13 +86,13 @@ export function RoiDrawer() {
               </div>
               <div className="mt-4 grid grid-cols-4 gap-2 text-center">
                 {[
-                  [p.exGst ? 'Project Cost (excl. GST)' : 'Project Cost', formatINR(p.cost)],
-                  ['Profit / yr', formatINR(data.m.avgInvestor)],
+                  [p.exGst ? 'Cost + GST' : 'Cost', formatINR(p.cost)],
+                  ['Profit a year', formatINR(data.m.avgInvestor)],
                   ['Payback', formatMonths(data.m.paybackMonths)],
-                  ['ROI / yr', formatPct(data.m.roiPct)],
+                  ['Return a year', formatPct(data.m.roiPct)],
                 ].map(([k, v]) => (
                   <div key={k} className="rounded-xl bg-white/[0.07] px-2 py-2">
-                    <div className="text-[9px] uppercase tracking-wider text-ivory/50">{k}</div>
+                    <div className="text-xs text-ivory/75">{k}</div>
                     <div className="num text-[13px] font-semibold text-gold-400">{v}</div>
                   </div>
                 ))}
@@ -94,8 +107,8 @@ export function RoiDrawer() {
               <div>
                 <div className="eyebrow mb-2 text-gold-600">Year 1–5 P&amp;L</div>
                 <div className="overflow-x-auto rounded-2xl border border-forest-900/10 bg-white">
-                  <table className="num w-full text-right text-xs">
-                    <thead className="bg-forest-900/[0.04] text-[10px] uppercase tracking-wider text-forest-900/50">
+                  <table className="num w-full text-right text-[13px]">
+                    <thead className="bg-forest-900/[0.04] text-xs text-forest-900/75">
                       <tr>
                         <th className="px-3 py-2 text-left">Line item</th>
                         {data.pnl.map((r) => (
@@ -128,21 +141,11 @@ export function RoiDrawer() {
                     </tbody>
                   </table>
                 </div>
-                <p className="mt-1.5 text-[10px] text-forest-900/45">Revenue and operating cost are derived from net profit using a {Math.round(p.opexRatioPct)}% operating-cost ratio.</p>
+                <p className="mt-1.5 text-xs text-forest-900/70">Revenue and operating cost are derived from net profit using a {Math.round(p.opexRatioPct)}% operating-cost ratio.</p>
               </div>
 
               <div className="grid grid-cols-[150px_1fr] items-center gap-4 rounded-2xl border border-forest-900/10 bg-white p-4">
-                <div className="h-[130px]">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
-                      <Pie data={[{ name: 'CapEx', value: data.capex }, { name: 'Initial OpEx / WC', value: data.opex }]} dataKey="value" innerRadius={38} outerRadius={60} paddingAngle={2} stroke="none">
-                        <Cell fill="#11523F" />
-                        <Cell fill="#D4AF37" />
-                      </Pie>
-                      <Tooltip formatter={(v: number) => formatINR(v)} />
-                    </PieChart>
-                  </ResponsiveContainer>
-                </div>
+                <Ring pct={p.capexPct} />
                 <div className="space-y-2 text-sm">
                   <div className="eyebrow text-gold-600">CapEx / OpEx split</div>
                   <div className="flex items-center gap-2">

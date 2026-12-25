@@ -1,23 +1,25 @@
 import { animate } from 'framer-motion';
-import { useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 
+/** A number that runs to its new value. The digits are written straight into the page, so nothing else is worked out per frame. */
 export function AnimatedNumber({ value, format, className }: { value: number; format: (n: number) => string; className?: string }) {
-  const [display, setDisplay] = useState(value);
-  const prev = useRef(value);
+  const el = useRef<HTMLSpanElement>(null);
+  const shown = useRef(value);
 
-  useEffect(() => {
-    const from = prev.current;
-    prev.current = value;
-    if (from === value) return;
-    const controls = animate(from, value, { duration: 0.6, ease: [0.22, 1, 0.36, 1], onUpdate: setDisplay });
-    // Guarantee the exact final value even if animation frames are throttled (background tab).
-    const settle = setTimeout(() => setDisplay(value), 650);
-    return () => {
-      controls.stop();
-      clearTimeout(settle);
-      setDisplay(value);
+  useLayoutEffect(() => {
+    const write = (v: number) => {
+      shown.current = v;
+      if (el.current) el.current.textContent = format(v);
     };
-  }, [value]);
+    if (shown.current === value) return write(value);
+    const run = animate(shown.current, value, { duration: 0.6, ease: [0.22, 1, 0.36, 1], onUpdate: write });
+    // The exact final value, even if animation frames are held back (background tab).
+    const settle = setTimeout(() => write(value), 650);
+    return () => {
+      run.stop();
+      clearTimeout(settle);
+    };
+  }, [value, format]);
 
-  return <span className={`num ${className ?? ''}`}>{format(display)}</span>;
+  return <span ref={el} className={`num ${className ?? ''}`} />;
 }

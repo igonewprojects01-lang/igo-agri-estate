@@ -29,13 +29,3 @@ export function useProjectMap() {
   const projects = useEstateStore((s) => s.projects);
   return useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
 }
-
-/** Display palette per 3D model / category */
-export const MODEL_COLORS: Record<string, string> = {
-  goat: '#B7793F',
-  polyhouse: '#5FA8D3',
-  hydroponics: '#3FB68B',
-  biofloc: '#2F7FC1',
-  mushroom: '#C9B48A',
-  orchard: '#C2417A',
-};

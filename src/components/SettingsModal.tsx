@@ -25,7 +25,7 @@ export function SettingsModal() {
   return (
     <AnimatePresence>
       {open && (
-        <motion.div className="fixed inset-0 z-50 grid place-items-center bg-forest-950/50 p-4 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setOpen(false)}>
+        <motion.div className="fixed inset-0 z-50 grid place-items-center bg-forest-950/60 p-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setOpen(false)}>
           <motion.div
             role="dialog"
             aria-label="Data source settings"
@@ -62,12 +62,11 @@ export function SettingsModal() {
 
             <div className="mt-4 rounded-2xl bg-forest-900/[0.04] p-3 text-xs leading-relaxed text-forest-900/75">
               <p>
-                The <b>ROI DASHBOARD</b> tab layout (Crop Name · % of ROI · Type · Cap Cost · ROI · In) is read directly. Per-acre crops are sold in ⅛-acre modules; footprints come from the app’s crop
-                profiles.
+                One row per project, with the columns id, name, category, width_ft, depth_ft, cost and year1_profit. Only livestock and aquaculture rows are used. The <b>ROI DASHBOARD</b> tab has no unit sizes, so the built-in ROI figures are kept for it.
               </p>
               <p className="mt-1.5">
                 For the browser to read the sheet, share it as <b>Anyone with the link → Viewer</b>, or use <b>File → Share → Publish to web → CSV</b>. If the sheet can’t be read, the app keeps using
-                the built-in snapshot.
+                the built-in figures.
               </p>
               {urls.projectsUrl && (
                 <p className="mt-1.5 break-all text-[10px] text-forest-900/50">

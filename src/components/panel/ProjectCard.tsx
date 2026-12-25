@@ -1,6 +1,6 @@
 import { memo, useMemo } from 'react';
 import { projectMetrics } from '../../engine/finance';
-import { fits, fitsOnEmpty, maxAdditional } from '../../engine/packing';
+import { fitsOnEmpty, maxAdditional } from '../../engine/packing';
 import { usePlot } from '../../store/selectors';
 import { useEstateStore } from '../../store/useEstateStore';
 import type { Project } from '../../types';
@@ -21,8 +21,8 @@ export const ProjectCard = memo(function ProjectCard({ project }: { project: Pro
 
   const qty = selections[project.id] ?? 0;
   const m = useMemo(() => projectMetrics(project, scenario, share), [project, scenario, share]);
-  const canAdd = useMemo(() => fits(plot, projects, { ...selections, [project.id]: qty + 1 }), [plot, projects, selections, project.id, qty]);
-  const more = useMemo(() => (qty > 0 && canAdd ? maxAdditional(plot, projects, selections, project.id, 99) : 0), [qty, canAdd, plot, projects, selections, project.id]);
+  const more = useMemo(() => maxAdditional(plot, projects, selections, project.id, 99), [plot, projects, selections, project.id]);
+  const canAdd = more > 0;
   // When it does not fit: is the plot just full (room can be made), or is the unit too big for this plot?
   const plotFull = useMemo(() => !canAdd && fitsOnEmpty(plot, projects, project.id), [canAdd, plot, projects, project.id]);
   const still = projectStill(project.id);

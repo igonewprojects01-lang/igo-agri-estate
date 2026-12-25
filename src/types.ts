@@ -1,4 +1,4 @@
-export type ModelKey = 'goat' | 'crab' | 'polyhouse' | 'hydroponics' | 'biofloc' | 'mushroom' | 'orchard' | 'trees' | 'field';
+export type ModelKey = 'goat' | 'crab' | 'biofloc';
 
 export interface Plot {
   id: string;
@@ -61,14 +61,14 @@ export interface Project {
   roiSheetUrl: string;
   driveDocsUrl: string;
   model: ModelKey;
-  /** Foliage / accent colour for the 3D model */
+  /** Colour of the project on the plans and cards */
   accent: string;
   description: string;
   /** Where the figures come from, shown in the ROI drawer */
   sourceNote: string;
   /** true = taken from the IGO ROI sheet, false = indicative placeholder */
   fromSheet: boolean;
-  /** Per-acre crop sold as a fixed-area module whose shape adapts to the plot */
+  /** Sold as a fixed area whose shape adapts to the plot, not as a building of a fixed shape */
   areaModule?: boolean;
   /** Figures as written in the ROI document (per acre / per unit), for the drawer */
   basis?: { label: string; capital: number; yearProfits: number[] };

@@ -85,7 +85,7 @@ export function Presentation() {
         key: 'summary',
         shot: { target: [0, 0, 0], distance: ESTATE_EXT * 1.05, pitch: 52, yaw: 35, drift: 1.4 },
         eyebrow: `Estate summary · ${SCENARIOS[scenario].label} · ${SHARE_MODELS[share].label}`,
-        title: 'One estate. Seven income streams.',
+        title: 'One estate, seven plots, planned your way.',
         subtitle: 'Land in your name, projects run by IGO with buy-back and AMC.',
         stats: [
           ['Total land', formatINRShort(land)],
@@ -162,10 +162,10 @@ export function Presentation() {
             <div className="font-display text-lg font-bold tracking-wide">
               IGO <span className="text-gold-400">Agri Estate</span>
             </div>
-            <div className="text-[10px] uppercase tracking-[0.25em] text-ivory/55">Investor presentation</div>
+            <div className="text-xs text-ivory/75">Investor presentation</div>
           </div>
         </div>
-        <div className="flex items-center gap-1 rounded-2xl bg-black/40 p-1 text-[11px] backdrop-blur">
+        <div className="flex items-center gap-1 rounded-2xl bg-black/55 p-1 text-[13px]">
           {(['morning', 'noon', 'golden'] as const).map((t) => (
             <button key={t} onClick={() => setTime(t)} className={`rounded-xl px-2.5 py-1 ${time === t ? 'bg-gold-500 text-forest-950' : 'text-ivory/70 hover:text-ivory'}`}>
               {t === 'noon' ? 'Midday' : t === 'golden' ? 'Golden hour' : 'Morning'}
@@ -189,7 +189,7 @@ export function Presentation() {
             {s.chips && s.chips.length > 0 && (
               <div className="mt-3 flex flex-wrap gap-1.5">
                 {s.chips.map((c) => (
-                  <span key={c.name} className="num inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-[11px] backdrop-blur">
+                  <span key={c.name} className="num inline-flex items-center gap-1.5 rounded-full bg-black/45 px-3 py-1 text-[13px]">
                     <span className="h-2 w-2 rounded-full" style={{ background: c.color }} />
                     {c.name} ×{c.qty}
                   </span>
@@ -198,8 +198,8 @@ export function Presentation() {
             )}
             <div className="mt-4 grid max-w-4xl grid-cols-2 gap-2 md:grid-cols-4">
               {s.stats.map(([k, v], j) => (
-                <motion.div key={k} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.25 + j * 0.08 }} className="rounded-2xl border border-white/10 bg-white/[0.07] px-4 py-3 backdrop-blur-md">
-                  <div className="text-[10px] uppercase tracking-wider text-ivory/55">{k}</div>
+                <motion.div key={k} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.25 + j * 0.08 }} className="rounded-2xl border border-white/15 bg-black/45 px-4 py-3">
+                  <div className="text-[13px] text-ivory/80">{k}</div>
                   <div className="num mt-0.5 text-xl font-semibold text-gold-300">{v}</div>
                 </motion.div>
               ))}
@@ -213,9 +213,7 @@ export function Presentation() {
             {slides.map((sl, j) => (
               <button key={sl.key} onClick={() => setI(j)} className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/15" aria-label={`Go to slide ${j + 1}`}>
                 {j < i && <div className="h-full w-full bg-gold-400" />}
-                {j === i && (
-                  <motion.div key={`${i}-${playing}`} className="h-full bg-gold-400" initial={{ width: playing ? '0%' : '100%' }} animate={{ width: '100%' }} transition={{ duration: playing ? SLIDE_MS / 1000 : 0, ease: 'linear' }} />
-                )}
+                {j === i && <div key={`${i}-${playing}`} className={`h-full bg-gold-400 ${playing ? 'slide-time' : ''}`} style={{ animationDuration: `${SLIDE_MS}ms` }} />}
               </button>
             ))}
           </div>
@@ -229,7 +227,7 @@ export function Presentation() {
             <button onClick={() => go(1)} className="rounded-xl px-3 py-1.5 hover:bg-white/10" aria-label="Next" data-testid="present-next">
               ›
             </button>
-            <span className="num ml-2 text-xs text-ivory/55">
+            <span className="num ml-2 text-[13px] text-ivory/75">
               {i + 1} / {n}
             </span>
           </div>

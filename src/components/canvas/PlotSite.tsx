@@ -1,15 +1,16 @@
 import { Html } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { pointInPoly } from '../../engine/packing';
 import { useEstateStore } from '../../store/useEstateStore';
 import type { PlacedUnit, Project, SiteGeometry } from '../../types';
 import { FT_TO_M, formatNum } from '../../utils/format';
-import { Grass } from './realism';
+import { Bake } from './Bake';
+import { Grass, GroundMaterial } from './realism';
 import { SpecsCard } from './SpecsCard';
 import { Structure } from './structures';
-import { Instanced, S, concreteTex, gravelTex, grassTex, hashStr, mat, noiseNormal } from './three-utils';
+import { Instanced, S, concreteTex, gravelTex, grassTex, SHADOWS, hashStr, mat, noPick, noiseNormal } from './three-utils';
 
 /**
  * One estate plot drawn on its exact surveyed boundary, centred on the origin.
@@ -105,7 +106,7 @@ function Gate({ site }: { site: SiteGeometry }) {
       ))}
       <mesh position={[0, h + 0.1, 0]} castShadow>
         <boxGeometry args={[w + 0.42, 0.22, 0.26]} />
-        <meshStandardMaterial color="#2A3526" roughness={0.45} />
+        <meshStandardMaterial color="#3A5234" roughness={0.45} />
       </mesh>
       <mesh position={[0, h + 0.1, 0.135]}>
         <boxGeometry args={[w * 0.72, 0.1, 0.01]} />
@@ -186,7 +187,7 @@ function Outline({ w, d, color }: { w: number; d: number; color: string }) {
   );
 }
 
-export function UnitObject({ unit, project, site, selected, highlighted, interactive = true }: { unit: PlacedUnit; project: Project; site: SiteGeometry; selected: boolean; highlighted: boolean; interactive?: boolean }) {
+const UnitObject = memo(function UnitObject({ unit, project, site, selected, highlighted, interactive = true }: { unit: PlacedUnit; project: Project; site: SiteGeometry; selected: boolean; highlighted: boolean; interactive?: boolean }) {
   const group = useRef<THREE.Group>(null);
   const inner = useRef<THREE.Group>(null);
   const progress = useRef(0);
@@ -213,6 +214,7 @@ export function UnitObject({ unit, project, site, selected, highlighted, interac
     g.rotation.y += (rotY - g.rotation.y) * k;
     progress.current += (1 - progress.current) * Math.min(1, dt * 3.2);
     const p = progress.current;
+    if (p < 0.995 || Math.abs(cx - g.position.x) + Math.abs(cz - g.position.z) > 0.01) SHADOWS.busyUntil = performance.now() + 200;
     i.scale.set(0.85 + 0.15 * p, Math.max(0.001, p), 0.85 + 0.15 * p);
     i.position.y = (selected ? 0.08 : 0) * p;
   });
@@ -246,9 +248,14 @@ export function UnitObject({ unit, project, site, selected, highlighted, interac
       }
       onPointerOut={interactive ? () => setHover(false) : undefined}
     >
-      <group ref={inner}>
-        <Structure model={project.model} w={long} d={short} accent={project.accent} seed={hashStr(unit.key)} />
+      <group ref={inner} raycast={noPick}>
+        <Structure model={project.model} w={long} d={short} seed={hashStr(unit.key)} />
       </group>
+      {interactive && (
+        <mesh visible={false} position-y={0.7}>
+          <boxGeometry args={[long, 1.4, short]} />
+        </mesh>
+      )}
       {interactive && (selected || highlighted || hover) && <Outline w={long + 0.1} d={short + 0.1} color={selected ? '#C9A46A' : highlighted ? '#E8D3A8' : '#ffffff'} />}
       {interactive && selected && (
         <Html position={[0, 2.1, 0]} center zIndexRange={[30, 10]}>
@@ -257,10 +264,10 @@ export function UnitObject({ unit, project, site, selected, highlighted, interac
       )}
     </group>
   );
-}
+});
 
 /* ───────────── the whole plot ───────────── */
-export function PlotSite({
+export const PlotSite = memo(function PlotSite({
   site,
   placed,
   projects,
@@ -304,14 +311,21 @@ export function PlotSite({
   const gravel = useTiled(gravelTex(), 1.2);
   const gravelN = useTiled(noiseNormal('gravel', 3.2), 0.8);
 
-  const inside = useMemo(() => {
+  const inside = useMemo(
+    () => (sx: number, sz: number) => {
+      const x = sx / S + site.widthFt / 2;
+      const y = site.depthFt / 2 - sz / S;
+      return pointInPoly(x, y, site.polygon) && !pointInPoly(x, y, site.infraPolygon);
+    },
+    [site],
+  );
+  /** Ground taken by the units, where no grass grows */
+  const built = useMemo(() => {
     const pad = 1.2;
     return (sx: number, sz: number) => {
       const x = sx / S + site.widthFt / 2;
       const y = site.depthFt / 2 - sz / S;
-      if (!pointInPoly(x, y, site.polygon) || pointInPoly(x, y, site.infraPolygon)) return false;
-      for (const u of placed) if (x > u.x - pad && x < u.x + u.w + pad && y > u.y - pad && y < u.y + u.d + pad) return false;
-      return true;
+      return placed.some((u) => x > u.x - pad && x < u.x + u.w + pad && y > u.y - pad && y < u.y + u.d + pad);
     };
   }, [site, placed]);
   const bounds = useMemo<[number, number, number, number]>(() => [(-site.widthFt / 2) * S, (-site.depthFt / 2) * S, (site.widthFt / 2) * S, (site.depthFt / 2) * S], [site]);
@@ -320,20 +334,24 @@ export function PlotSite({
   return (
     <group>
       <mesh geometry={ground} position-y={0.004} receiveShadow>
-        <meshStandardMaterial map={grass} normalMap={grassN} normalScale={new THREE.Vector2(0.7, 0.7)} roughness={0.95} />
+        <GroundMaterial map={grass} normalMap={grassN} bump={0.7} />
       </mesh>
       <mesh geometry={strip} position-y={0.012} receiveShadow>
-        <meshStandardMaterial map={gravel} normalMap={gravelN} normalScale={new THREE.Vector2(1, 1)} roughness={0.92} />
+        <GroundMaterial map={gravel} normalMap={gravelN} bump={1} />
       </mesh>
       {highlight && (
         <lineLoop geometry={outline}>
           <lineBasicMaterial color={highlight} linewidth={2} toneMapped={false} />
         </lineLoop>
       )}
-      {grassPerUnit > 0 && <Grass inside={inside} bounds={bounds} count={grassCount} seed={`g${site.totalSqft.toFixed(0)}`} />}
-      <Fence site={site} />
-      <Gate site={site} />
-      <Utility site={site} />
+      <group raycast={noPick}>
+        {grassPerUnit > 0 && <Grass inside={inside} clear={built} bounds={bounds} count={grassCount} seed={`g${site.totalSqft.toFixed(0)}`} />}
+        <Bake id={`site-${site.polygon.map((v) => v.map(Math.round).join()).join()}`}>
+          <Fence site={site} />
+          <Gate site={site} />
+          <Utility site={site} />
+        </Bake>
+      </group>
       {placed.map((u) => {
         const p = projects.get(u.projectId);
         if (!p) return null;
@@ -353,4 +371,4 @@ export function PlotSite({
         })}
     </group>
   );
-}
+});

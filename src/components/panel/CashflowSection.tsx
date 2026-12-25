@@ -17,7 +17,7 @@ const axis = { fontSize: 11, fill: 'rgba(6,44,34,0.55)' };
 function TooltipBox({ active, payload, label }: { active?: boolean; payload?: { name: string; value: number; color: string }[]; label?: number }) {
   if (!active || !payload?.length) return null;
   return (
-    <div className="rounded-xl border border-forest-900/10 bg-white/95 px-3 py-2 text-xs shadow-xl backdrop-blur">
+    <div className="rounded-xl border border-forest-900/10 bg-white px-3 py-2 text-xs shadow-xl">
       <div className="mb-1 font-semibold">{label === 0 ? 'Start' : `Year ${label}`}</div>
       {payload.map((p) => (
         <div key={p.name} className="flex items-center gap-2">

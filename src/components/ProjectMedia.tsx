@@ -1,7 +1,10 @@
 import { Component, lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { projectPnl } from '../engine/finance';
+import { Paused } from '../store/useEstateStore';
 import type { Project } from '../types';
+import { keepsViews } from '../utils/device';
 import { formatINR } from '../utils/format';
+import { whenStill } from '../utils/still';
 
 const ProjectModel3D = lazy(() => import('./canvas/ProjectModel3D'));
 
@@ -49,21 +52,27 @@ function Clip({ project, play }: { project: Project; play: boolean }) {
   useEffect(() => {
     const v = video.current;
     if (!v) return;
-    if (play && !held) void v.play().catch(() => undefined);
-    else v.pause();
+    if (!play || held) return v.pause();
+    return whenStill(() => void v.play().catch(() => undefined));
   }, [play, held]);
 
-  const btn = 'inline-flex h-11 items-center gap-2 rounded-xl bg-forest-950/75 px-3.5 text-sm font-semibold text-ivory hover:bg-forest-950';
+  // Plays at once from the button: a phone that saves power only starts a film when it is asked to
+  const toggle = () => {
+    setHeld(!paused);
+    if (paused) void video.current?.play().catch(() => undefined);
+  };
+
+  const btn = 'inline-flex h-11 items-center gap-2 rounded-xl bg-forest-950/75 px-2.5 text-sm font-semibold text-ivory hover:bg-forest-950 sm:px-3.5';
   return (
     <>
       <video ref={video} src={`${base}${file}.mp4`} poster={`${base}${file}.jpg`} muted={muted} loop playsInline preload="metadata" className="h-full w-full object-cover" onPlay={() => setPaused(false)} onPause={() => setPaused(true)} aria-label={`3D film of ${project.name}`} />
-      <div className="absolute right-3 top-3 flex gap-2">
+      <div className="absolute right-2 top-2 flex gap-1.5 sm:right-3 sm:top-3 sm:gap-2">
         {CLIPS[project.id].sound && (
           <button className={btn} onClick={() => setMuted((m) => !m)} aria-pressed={!muted}>
             {muted ? 'Sound on' : 'Mute'}
           </button>
         )}
-        <button className={btn} onClick={() => setHeld(!paused)}>
+        <button className={btn} onClick={toggle}>
           {paused ? 'Play' : 'Pause'}
         </button>
       </div>
@@ -76,6 +85,13 @@ export function ProjectMedia({ project, className = '' }: { project: Project; cl
   const hasClip = Boolean(CLIPS[project.id]);
   const [mode, setMode] = useState<'film' | '3d'>(hasClip ? 'film' : '3d');
   const [ref, on] = useOnScreen<HTMLDivElement>();
+  // The model is built once, while the page stands still. Out of view it rests; phones free its memory.
+  const [built, setBuilt] = useState(false);
+  const wanted = mode === '3d' && (on || (built && keepsViews()));
+  useEffect(() => {
+    if (!wanted) return setBuilt(false);
+    return whenStill(() => setBuilt(true));
+  }, [wanted]);
   const y1 = projectPnl(project, 'base', 'self')[0];
   const still = projectStill(project.id);
 
@@ -84,24 +100,26 @@ export function ProjectMedia({ project, className = '' }: { project: Project; cl
       {mode === 'film' && hasClip ? (
         <Clip project={project} play={on} />
       ) : (
-        on && (
+        built && (
           <Guard fallback={still ? <img src={still} alt={project.name} className="h-full w-full object-cover" /> : null}>
             <Suspense fallback={<div className="grid h-full place-items-center text-sm text-ivory/85">Loading the 3D model…</div>}>
-              <ProjectModel3D project={project} />
+              <Paused.Provider value={!on}>
+                <ProjectModel3D project={project} />
+              </Paused.Provider>
             </Suspense>
           </Guard>
         )
       )}
 
       {hasClip && (
-        <div className="absolute left-3 top-3 flex rounded-xl bg-forest-950/75 p-1" role="tablist" aria-label={`${project.name}: film or 3D`}>
+        <div className="absolute left-2 top-2 flex rounded-xl bg-forest-950/75 p-1 sm:left-3 sm:top-3" role="tablist" aria-label={`${project.name}: film or 3D`}>
           {(
             [
               ['film', '3D film'],
               ['3d', 'Rotate it'],
             ] as const
           ).map(([k, l]) => (
-            <button key={k} role="tab" aria-selected={mode === k} onClick={() => setMode(k)} data-testid={`${k}-${project.id}`} className={`h-9 rounded-lg px-3.5 text-sm font-semibold transition ${mode === k ? 'bg-ivory text-forest-950' : 'text-ivory/90 hover:text-white'}`}>
+            <button key={k} role="tab" aria-selected={mode === k} onClick={() => setMode(k)} data-testid={`${k}-${project.id}`} className={`h-9 rounded-lg px-2.5 text-sm font-semibold transition sm:px-3.5 ${mode === k ? 'bg-ivory text-forest-950' : 'text-ivory/90 hover:text-white'}`}>
               {l}
             </button>
           ))}

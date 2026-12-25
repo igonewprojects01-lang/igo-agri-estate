@@ -4,6 +4,22 @@ import * as THREE from 'three';
 /** Scene units per foot (1 unit = 10 ft). */
 export const S = 0.1;
 
+/** Set while units grow or move into place, so their shadows keep up. */
+export const SHADOWS = { busyUntil: 0 };
+
+/** Says yes once every so many seconds. The 3D clock starts again from zero when a view is paused; that counts as due. */
+export function ticker() {
+  let last = Infinity;
+  return (now: number, every: number) => {
+    if (now >= last && now - last < every) return false;
+    last = now;
+    return true;
+  };
+}
+
+/** Put on a group so the pointer is not tested against anything inside it. */
+export const noPick = () => false;
+
 /** Deterministic PRNG so layouts never flicker between renders. */
 export function rng(seed: number) {
   let s = seed >>> 0 || 1;

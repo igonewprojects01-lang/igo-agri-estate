@@ -1,26 +1,43 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { useIsFullscreen } from './utils/fullscreen';
-import { Presentation } from './components/Presentation';
 import { Landing } from './components/landing/Landing';
 import { TopBar } from './components/TopBar';
 import { EstateCanvas } from './components/canvas/EstateCanvas';
-import { FarmBackdrop } from './components/farmArt';
+import { SoftBackdrop } from './components/farmArt';
 import { PlotPicker } from './components/PlotPicker';
 import { CostPanel } from './components/panel/CostPanel';
 import { FullViewPanels } from './components/panel/FullViewPanels';
-import { ReturnsDialog } from './components/panel/ReturnsDialog';
 import { ProjectsHead, RightPane } from './components/panel/RightPane';
-import { RoiDrawer } from './components/panel/RoiDrawer';
-import { SettingsModal } from './components/SettingsModal';
 import { ToastHost } from './components/ToastHost';
 import { hasExplicitSource } from './services/sheetSync';
 import { useEstateStore } from './store/useEstateStore';
+import { whenIdle } from './utils/idle';
+
+/* Opened on demand. The planner fetches them while the visitor looks around, so they open without a wait. */
+const loadPresentation = () => import('./components/Presentation');
+const loadDrawer = () => import('./components/panel/RoiDrawer');
+const loadReturns = () => import('./components/panel/ReturnsDialog');
+const loadSettings = () => import('./components/SettingsModal');
+const Presentation = lazy(() => loadPresentation().then((m) => ({ default: m.Presentation })));
+const RoiDrawer = lazy(() => loadDrawer().then((m) => ({ default: m.RoiDrawer })));
+const ReturnsDialog = lazy(() => loadReturns().then((m) => ({ default: m.ReturnsDialog })));
+const SettingsModal = lazy(() => loadSettings().then((m) => ({ default: m.SettingsModal })));
+
+/** Stays true once `open` has been true, so a dialog can play its closing animation. */
+function useOnce(open: boolean) {
+  const [seen, setSeen] = useState(open);
+  if (open && !seen) setSeen(true);
+  return seen || open;
+}
 
 export default function App() {
   const runSync = useEstateStore((s) => s.runSync);
   const canvasFull = useEstateStore((s) => s.canvasFull);
   const page = useEstateStore((s) => s.page);
   const setCanvasFull = useEstateStore((s) => s.setCanvasFull);
+  const presenting = useEstateStore((s) => s.presenting);
+  const drawer = useOnce(useEstateStore((s) => s.drawerProjectId !== null));
+  const settings = useOnce(useEstateStore((s) => s.settingsOpen));
   const isFs = useIsFullscreen();
   const [wasFs, setWasFs] = useState(false);
   const [returns, setReturns] = useState(false);
@@ -28,11 +45,25 @@ export default function App() {
   const [side, setSide] = useState(true);
   const [cost, setCost] = useState(true);
   const closeReturns = useCallback(() => setReturns(false), []);
+  const openReturns = useCallback(() => setReturns(true), []);
 
   // Seed data renders instantly; if a sheet is configured, sync in the background.
   useEffect(() => {
     if (hasExplicitSource()) void runSync();
   }, [runSync]);
+
+  // Planner: fetch what may be opened next while nothing else is going on.
+  useEffect(() => {
+    if (page !== 'app') return;
+    return whenIdle([
+      () => import('./components/canvas/Estate3D'),
+      () => import('./components/canvas/Scene3D'),
+      loadDrawer,
+      loadReturns,
+      loadPresentation,
+      async () => whenIdle((await import('./components/canvas/warm')).WARM),
+    ]);
+  }, [page]);
 
   // Leaving browser full screen (Esc) also closes the full view.
   useEffect(() => {
@@ -56,8 +87,8 @@ export default function App() {
       {page === 'home' ? (
         <Landing />
       ) : (
-        <>
-          <FarmBackdrop />
+        <div className="page-in relative flex min-h-0 flex-1 flex-col">
+          <SoftBackdrop />
           <TopBar />
           {/* From 768px up: plots, layout and costs on the left, projects on the right; the layout never moves.
               Phones: one column with the layout pinned at the top while the projects scroll. */}
@@ -83,16 +114,16 @@ export default function App() {
               <RightPane />
             </aside>
             <section aria-label="Cost and profit" className="glass-panel order-3 min-w-0 shrink-0 overflow-hidden md:order-none md:min-h-0">
-              <CostPanel onDetails={() => setReturns(true)} />
+              <CostPanel onDetails={openReturns} />
             </section>
           </main>
-          {canvasFull && <FullViewPanels side={side} setSide={setSide} cost={cost} setCost={setCost} onDetails={() => setReturns(true)} />}
-          {returns && <ReturnsDialog onClose={closeReturns} />}
-        </>
+          {canvasFull && <FullViewPanels side={side} setSide={setSide} cost={cost} setCost={setCost} onDetails={openReturns} />}
+          <Suspense fallback={null}>{returns && <ReturnsDialog onClose={closeReturns} />}</Suspense>
+          <Suspense fallback={null}>{drawer && <RoiDrawer />}</Suspense>
+        </div>
       )}
-      <Presentation />
-      <RoiDrawer />
-      <SettingsModal />
+      <Suspense fallback={<div className="fixed inset-0 z-[90] bg-black" />}>{presenting && <Presentation />}</Suspense>
+      <Suspense fallback={null}>{settings && <SettingsModal />}</Suspense>
       <ToastHost />
     </div>
   );

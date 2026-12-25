@@ -10,7 +10,7 @@ import type { LayoutResult, PlacedUnit, Plot, Project, Rect, Selections, SiteGeo
  * kept for the farm road and utility pad. The rest is rasterised into a 1-ft grid
  * of usable cells (inside the boundary, at least the setback away from it); units
  * are then placed bottom-left first (front to back, left to right) on that grid,
- * keeping a service aisle between them, and rotated 90Â° when that fits better.
+ * keeping a service aisle between them, and rotated 90° when that fits better.
  */
 
 type V = [number, number];
@@ -19,7 +19,7 @@ const SETBACK_FT = 3;
 const AISLE_FT = 4;
 const CELL = 1; // ft
 
-/* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ polygon helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+/* ───────────── polygon helpers ───────────── */
 export function polyArea(p: V[]) {
   let a = 0;
   for (let i = 0; i < p.length; i++) {
@@ -71,7 +71,7 @@ export function clipBelow(p: V[], t: number): V[] {
   return out;
 }
 
-/* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ site â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+/* ───────────── site ───────────── */
 interface Grid {
   nx: number;
   ny: number;
@@ -214,20 +214,19 @@ interface Unit {
   d: number;
 }
 
-function prefix(blocked: Uint8Array, nx: number, ny: number) {
-  const P = new Int32Array((nx + 1) * (ny + 1));
-  for (let j = 0; j < ny; j++) {
+/** Running totals of blocked cells, so any rectangle can be checked in one step. Only rows from `j0` on are worked out again. */
+function totals(P: Int32Array, blocked: Uint8Array, nx: number, ny: number, j0 = 0) {
+  for (let j = j0; j < ny; j++) {
     let row = 0;
     for (let i = 0; i < nx; i++) {
       row += blocked[j * nx + i];
       P[(j + 1) * (nx + 1) + i + 1] = P[j * (nx + 1) + i + 1] + row;
     }
   }
-  return P;
 }
 
-/** Places `units` bottom-left first. `fixed` units already on the plot keep their spot and their aisle. */
-function packOnGrid(sd: SiteData, units: Unit[], fixed: PlacedUnit[] = []) {
+/** Places `units` bottom-left first. `fixed` units already on the plot keep their spot and their aisle. `alike` units are all the same size, so the first miss ends the search. */
+function packOnGrid(sd: SiteData, units: Unit[], fixed: PlacedUnit[] = [], alike = false) {
   const { nx, ny } = sd.grid;
   const blocked = sd.grid.blocked.slice();
   const a = Math.ceil(AISLE_FT / CELL);
@@ -235,7 +234,8 @@ function packOnGrid(sd: SiteData, units: Unit[], fixed: PlacedUnit[] = []) {
     for (let j = Math.max(0, j0 - a); j < Math.min(ny, j0 + ch + a); j++) for (let i = Math.max(0, i0 - a); i < Math.min(nx, i0 + cw + a); i++) blocked[j * nx + i] = 1;
   };
   for (const u of fixed) block(Math.round(u.x / CELL), Math.round(u.y / CELL), Math.ceil(u.w / CELL - 1e-6), Math.ceil(u.d / CELL - 1e-6));
-  let P = prefix(blocked, nx, ny);
+  const P = new Int32Array((nx + 1) * (ny + 1));
+  totals(P, blocked, nx, ny);
   const sum = (i: number, j: number, w: number, h: number) => {
     const s = nx + 1;
     return P[(j + h) * s + i + w] - P[j * s + i + w] - P[(j + h) * s + i] + P[j * s + i];
@@ -244,37 +244,47 @@ function packOnGrid(sd: SiteData, units: Unit[], fixed: PlacedUnit[] = []) {
   const placed: PlacedUnit[] = [];
   const unplaced: { projectId: string; index: number }[] = [];
 
+  // Units of one size fill the plot from front to back, so each search goes on where the last one ended.
+  const from = [0, 0];
+  let prev: Unit | null = null;
   for (const u of sorted) {
+    if (prev?.w !== u.w || prev.d !== u.d) from[0] = from[1] = 0;
+    prev = u;
     let best: { i: number; j: number; w: number; d: number; rotated: boolean } | null = null;
     const orients = [
       { w: u.w, d: u.d, rotated: false },
       { w: u.d, d: u.w, rotated: true },
     ];
-    for (const o of orients) {
+    for (let k = 0; k < 2; k++) {
+      const o = orients[k];
       if (o.rotated && Math.abs(o.w - o.d) < 1e-6) break;
       const cw = Math.ceil(o.w / CELL - 1e-6);
       const ch = Math.ceil(o.d / CELL - 1e-6);
       if (cw > nx || ch > ny) continue;
       let found: { i: number; j: number } | null = null;
-      outer: for (let j = 0; j + ch <= ny; j++) {
+      let j = Math.floor(from[k] / nx);
+      let i = from[k] % nx;
+      search: for (; j + ch <= ny; j++, i = 0) {
         if (best && j > best.j) break;
-        for (let i = 0; i + cw <= nx; i++) {
+        for (; i + cw <= nx; i++) {
           if (sum(i, j, cw, ch) === 0) {
             found = { i, j };
-            break outer;
+            break search;
           }
         }
       }
+      from[k] = j * nx + (found ? found.i : 0);
       if (found && (!best || found.j < best.j || (found.j === best.j && found.i < best.i))) best = { ...found, ...o };
     }
     if (!best) {
       unplaced.push({ projectId: u.projectId, index: u.index });
+      if (alike) break;
       continue;
     }
     const cw = Math.ceil(best.w / CELL - 1e-6);
     const ch = Math.ceil(best.d / CELL - 1e-6);
     block(best.i, best.j, cw, ch);
-    P = prefix(blocked, nx, ny);
+    totals(P, blocked, nx, ny, Math.max(0, best.j - a));
     placed.push({ key: `${u.projectId}-${u.index}`, projectId: u.projectId, index: u.index, rotated: best.rotated, x: best.i * CELL, y: best.j * CELL, w: best.w, d: best.d });
   }
   return { placed, unplaced };
@@ -375,7 +385,7 @@ export function computeLayout(plot: Plot, projects: Project[], selections: Selec
   const units = expand(sd, selections, map);
   let { placed, unplaced } = packOnGrid(sd, units);
 
-  // Crop modules have a flexible shape: when units are left out, try other module shapes
+  // Modules have a flexible shape: when units are left out, try other module shapes
   // (unless the units clearly need more cells than the plot has).
   const hasModules = Object.entries(selections).some(([id, q]) => q > 0 && map.get(id)?.areaModule);
   const need = units.reduce((s, u) => s + Math.ceil(u.w) * Math.ceil(u.d), 0);
@@ -403,7 +413,7 @@ export function fitsOnEmpty(plot: Plot, projects: Project[], projectId: string):
 
 /**
  * Frees space for one more unit of `projectId` by taking out other units —
- * crop modules from the most-planted crop first — until it fits.
+ * modules from the most-used project first — until it fits.
  * Returns null when it cannot fit even on the bare plot.
  */
 export function makeRoomFor(plot: Plot, projects: Project[], selections: Selections, projectId: string) {
@@ -438,15 +448,16 @@ export function makeRoomFor(plot: Plot, projects: Project[], selections: Selecti
   return { selections: next, removed };
 }
 
-/** How many more units of `projectId` can be added on top of the current selections. */
+/**
+ * How many more units of `projectId` can be added: first around the units that are there, then,
+ * if rearranging the plot makes room for even more, those too.
+ */
 export function maxAdditional(plot: Plot, projects: Project[], selections: Selections, projectId: string, cap = 40): number {
-  let n = 0;
   const base = selections[projectId] ?? 0;
-  while (n < cap) {
-    const next = { ...selections, [projectId]: base + n + 1 };
-    if (!fits(plot, projects, next)) break;
-    n++;
-  }
+  const sd = siteData(plot);
+  const extra = expand(sd, { [projectId]: cap }, new Map(projects.map((p) => [p.id, p])));
+  let n = packOnGrid(sd, extra, computeLayout(plot, projects, selections).placed, true).placed.length;
+  while (n < cap && fits(plot, projects, { ...selections, [projectId]: base + n + 1 })) n++;
   return n;
 }
 

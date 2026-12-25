@@ -1,5 +1,4 @@
 import Papa from 'papaparse';
-import { SHEET_ID, projectFromDashboard } from '../data/cropProfiles';
 import { SEED_PLOTS, SEED_PROJECTS } from '../data/projectsData';
 import type { ModelKey, Plot, Project } from '../types';
 
@@ -7,8 +6,9 @@ import type { ModelKey, Plot, Project } from '../types';
  * Google Sheet → app data layer.
  *
  * Two project sheet layouts are understood:
- *  1. IGO "ROI DASHBOARD" tab: CROP NAME | % OF ROI | TYPE | CAP COST (WITH 18%) | ROI | IN
- *  2. Explicit catalogue: id, name, category, width_ft, depth_ft, cost, year1_profit, … (see .env.example)
+ *  1. Catalogue: id, name, category, width_ft, depth_ft, cost, year1_profit, … (see .env.example)
+ *  2. IGO "ROI DASHBOARD" tab: a summary without unit sizes, so the built-in ROI documents are used.
+ * Only livestock and aquaculture projects are taken over.
  *
  * The URL may be a "Publish to web" CSV link, a gviz CSV link, or a normal
  * docs.google.com/spreadsheets/d/<id>/edit link (converted to the gviz CSV endpoint;
@@ -17,6 +17,8 @@ import type { ModelKey, Plot, Project } from '../types';
  */
 
 const LS_KEY = 'igo-estate.sheet-urls';
+/** "IGO ROI - 2026" */
+const SHEET_ID = '1ewOVK1jPaATRPupJ70RtfAVVX29HOX_lGr_iDE1W2Mg';
 
 export const DEFAULT_PROJECTS_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/edit`;
 export const DEFAULT_PROJECTS_TAB = 'ROI DASHBOARD';
@@ -63,7 +65,7 @@ export function toCsvUrl(url: string, tab?: string): string {
   return gid ? `${base}&gid=${gid}` : base;
 }
 
-const MODEL_KEYS: ModelKey[] = ['goat', 'crab', 'polyhouse', 'hydroponics', 'biofloc', 'mushroom', 'orchard', 'trees', 'field'];
+const MODEL_KEYS: ModelKey[] = ['goat', 'crab', 'biofloc'];
 
 /** Accepts 2900000 | ₹29,00,000 | 29L | 29 Lakh | 1.2 Cr | 45K | 12% */
 export function parseAmount(raw: unknown): number | null {
@@ -110,13 +112,7 @@ async function fetchCsv(url: string): Promise<Row[]> {
 const ACCENTS: Record<ModelKey, string> = {
   goat: '#B7793F',
   crab: '#B5651D',
-  polyhouse: '#3E8E41',
-  hydroponics: '#5DBB63',
   biofloc: '#2F7FC1',
-  mushroom: '#E9DFC8',
-  orchard: '#4C8C3A',
-  trees: '#5E8F3E',
-  field: '#6E9E3B',
 };
 
 export function rowToProject(r: Row, seedFallback?: Project): Project | null {
@@ -129,7 +125,7 @@ export function rowToProject(r: Row, seedFallback?: Project): Project | null {
   if (!id || !name || !width || !depth || !cost || y1 === null) return null;
   const yp = ['year1_profit', 'year2_profit', 'year3_profit', 'year4_profit', 'year5_profit'].map((k) => parseAmount(r[k]));
   const modelRaw = (r.model || '').toLowerCase() as ModelKey;
-  const model = MODEL_KEYS.includes(modelRaw) ? modelRaw : seedFallback?.model ?? 'field';
+  const model = MODEL_KEYS.includes(modelRaw) ? modelRaw : seedFallback?.model ?? (/aqua|pisci|fish/i.test(r.category ?? '') ? 'biofloc' : 'goat');
   return {
     id,
     name,
@@ -150,31 +146,6 @@ export function rowToProject(r: Row, seedFallback?: Project): Project | null {
     sourceNote: 'Synced from the Google Sheet catalogue.',
     fromSheet: true,
   };
-}
-
-function dashboardRows(rows: Row[]): { projects: Project[]; skipped: string[] } {
-  const keys = Object.keys(rows[0] ?? {});
-  const capKey = keys.find((k) => k.startsWith('cap_cost')) ?? 'cap_cost';
-  const projects: Project[] = [];
-  const skipped: string[] = [];
-  const seen = new Set<string>();
-  for (const r of rows) {
-    const crop = r.crop_name;
-    if (!crop) continue;
-    const p = projectFromDashboard({
-      crop,
-      type: r.type ?? '',
-      capCost: parseAmount(r[capKey]) ?? 0,
-      roi: parseAmount(r.roi) ?? 0,
-      period: r.in ?? '',
-    });
-    if (!p) skipped.push(crop);
-    else if (!seen.has(p.id)) {
-      seen.add(p.id);
-      projects.push(p);
-    }
-  }
-  return { projects, skipped };
 }
 
 export function rowToPlot(r: Row): Plot | null {
@@ -209,15 +180,8 @@ export async function syncFromSheet(urls: SheetUrls = getSheetUrls()): Promise<S
   if (urls.projectsUrl) {
     const rows = await fetchCsv(toCsvUrl(urls.projectsUrl, urls.projectsTab));
     if (!rows.length) throw new Error('The projects sheet is empty');
-    if ('crop_name' in rows[0]) {
-      const { projects: parsed } = dashboardRows(rows);
-      if (!parsed.length) throw new Error('No usable rows in the ROI dashboard');
-      // The ROI documents behind the project list are more detailed than the
-      // dashboard summary, so they win; the dashboard only adds crops they lack.
-      const seedIds = new Set(SEED_PROJECTS.map((p) => p.id));
-      const extra = parsed.filter((p) => !seedIds.has(p.id) && !SEED_PROJECTS.some((s) => s.name.toLowerCase().startsWith(p.name.split(' ')[0].toLowerCase())));
-      projects = [...SEED_PROJECTS, ...extra];
-    } else {
+    // The dashboard only sums up the ROI documents that the built-in projects already come from.
+    if (!('crop_name' in rows[0])) {
       const parsed = rows.map((r) => rowToProject(r, seedById.get((r.id || '').toLowerCase()))).filter((p): p is Project => p !== null);
       if (rows.length - parsed.length > 0) warnings.push(`${rows.length - parsed.length} project row(s) skipped (missing required columns)`);
       if (!parsed.length) throw new Error('Projects sheet has no valid rows');
