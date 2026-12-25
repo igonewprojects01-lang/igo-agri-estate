@@ -5,6 +5,7 @@ import { SCENARIOS, SHARE_MODELS } from '../data/projectsData';
 import { computeFinance } from '../engine/finance';
 import { useEstateStore } from '../store/useEstateStore';
 import { formatINRShort, formatMonths, formatNum, formatPct } from '../utils/format';
+import { LiveEstate } from './canvas/LiveEstate';
 import { ESTATE_EXT, SCENE_PER_FT as S, useEstatePlacements, type TourShot } from './canvas/estateGeometry';
 
 const Estate3D = lazy(() => import('./canvas/Estate3D'));
@@ -145,7 +146,7 @@ export function Presentation() {
   return (
     <div className="fixed inset-0 z-[90] bg-black text-ivory" data-testid="presentation">
       <Suspense fallback={<div className="grid h-full place-items-center text-sm text-ivory/60">Preparing the estate…</div>}>
-        <Estate3D shot={s.shot} labels={s.key === 'cover' || s.key === 'summary'} />
+        <LiveEstate focus="estate" shot={s.shot} labels={s.key === 'cover' || s.key === 'summary'} fallback={<Estate3D shot={s.shot} labels={s.key === 'cover' || s.key === 'summary'} />} />
       </Suspense>
 
       {/* letterbox */}

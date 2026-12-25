@@ -37,7 +37,12 @@ npm run build    # type-check, then the finished site in dist/
 
 ## Films, fonts and logo
 
-- `public/media`: the goat and seabass films are cut from IGO's own 3D film of the estate. The mud crab and estate films are
+- `public/media`: the goat and seabass films are cut from IGO's own 3D film of the estate. The estate film is
   made from the 3D models in this app; the farms shown on the plots are examples.
+- `public/media/*-spin.mp4`: each unit photographed from 480 sides in IGO's photorealistic 3D estate page. Visitors turn it by
+  dragging (`src/components/ProjectSpin.tsx`). The mud crab film comes from the same scene. Its textures: Babylon.js Assets
+  (CC BY 4.0), three.js and ez-tree (MIT), cropped and recoloured.
 - `src/assets/fonts`: Inter and Playfair Display, both under the SIL Open Font License.
 - `public/igo-logo.jpeg`: the IGO Group logo.
+- `public/live`: IGO's live photorealistic estate. It opens as its own page, and runs inside the planner's 3D views and the estate
+  tour with the visitor's units (`src/components/canvas/LiveEstate.tsx`). If a host blocks it, the built-in 3D is shown.

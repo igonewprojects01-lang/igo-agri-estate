@@ -150,7 +150,7 @@ export function Landing() {
         </div>
 
         <div className="mx-auto flex min-h-[calc(100svh-66px)] max-w-[1240px] flex-col justify-end px-4 pb-8 pt-[38vh] sm:px-6 lg:justify-center lg:pt-16">
-          <div className="max-w-[560px]">
+          <div className="max-w-[640px]">
             <p className="mb-4 inline-flex items-center gap-2 rounded-full border border-gold-500/40 bg-forest-950/50 px-3 py-1 text-sm text-gold-300">
               <span className="h-1.5 w-1.5 rounded-full bg-gold-400" /> 7 plots · registered in your name
             </p>
@@ -168,6 +168,9 @@ export function Landing() {
               <button onClick={() => open()} className="btn-gold min-h-[48px] px-6 text-base">
                 Plan your plot <Arrow />
               </button>
+              <a href={`${import.meta.env.BASE_URL}live/index.html`} className="btn-ghost min-h-[48px] px-5 text-base" data-testid="live-link">
+                Explore in live 3D
+              </a>
               <button onClick={() => setPresenting(true)} className="btn-ghost min-h-[48px] px-5 text-base">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
                   <path d="M8 5v14l11-7z" />
@@ -269,7 +272,7 @@ export function Landing() {
               const m = projectMetrics(p, 'base', 'self');
               return (
                 <article key={p.id} className="rise glass-panel glass-solid grid overflow-hidden xl:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)]" data-testid={`landing-project-${p.id}`}>
-                  <ProjectMedia project={p} className="aspect-video max-sm:has-[canvas]:aspect-[4/3]" />
+                  <ProjectMedia project={p} className="aspect-video max-sm:has-[[data-testid=spin]]:aspect-[4/3]" />
                   <div className="flex flex-col justify-center p-5 sm:p-7">
                     <h3 className="font-display text-[26px] font-bold leading-tight">{p.name}</h3>
                     <p className="mt-2 text-[15px] leading-relaxed text-forest-900/80">{p.description}</p>
@@ -380,7 +383,7 @@ export function Landing() {
 
       <footer className="bg-forest-950 px-4 pb-10 text-ivory/55 sm:px-6">
         <div className="mx-auto flex max-w-[1240px] flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-6 text-[13px]">
-          <span>IGO Agri Techfarms · IGO Group of Companies</span>
+          <span>IGO Agri Techfarms · IGO Group of Companies · 3D textures: Babylon.js Assets (CC BY 4.0)</span>
           <span>Project figures from IGO ROI documents. Land at ₹{RATE_PER_SQFT}/sq.ft. + {GST_PCT}% GST per the Agri Estate quotation.</span>
         </div>
       </footer>

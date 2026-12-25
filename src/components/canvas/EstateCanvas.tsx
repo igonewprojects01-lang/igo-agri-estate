@@ -5,6 +5,7 @@ import type { ViewMode } from '../../types';
 import { keepsViews } from '../../utils/device';
 import { enterFullscreen, exitFullscreen } from '../../utils/fullscreen';
 import { IconExpand, IconShrink } from '../icons';
+import { LiveEstate } from './LiveEstate';
 import { MasterPlan } from './MasterPlan';
 import { Plan2D } from './Plan2D';
 import { PriceList } from './PriceList';
@@ -63,11 +64,13 @@ export function EstateCanvas() {
   const canvasFull = useEstateStore((s) => s.canvasFull);
   const setCanvasFull = useEstateStore((s) => s.setCanvasFull);
 
-  const [opened, setOpened] = useState<View3D[]>([]);
+  const [opened, setOpened] = useState(false);
+  const [last, setLast] = useState<View3D>('estate3d');
+  if (is3D(view) && last !== view) setLast(view);
   useEffect(() => {
-    if (presenting) setOpened([]);
-    else if (is3D(view)) setOpened((o) => (o.includes(view) ? o : keepsViews() ? [...o, view] : [view]));
-    else if (!keepsViews()) setOpened([]);
+    if (presenting) setOpened(false);
+    else if (is3D(view)) setOpened(keepsViews());
+    else if (!keepsViews()) setOpened(false);
   }, [view, presenting]);
 
   async function toggleFull() {
@@ -105,20 +108,22 @@ export function EstateCanvas() {
       </div>
 
       <div className="relative min-h-0 flex-1 overflow-hidden">
-        {!presenting &&
-          (['estate3d', '3d'] as const).map((v) => {
-            const shown = v === view;
-            if (!shown && !opened.includes(v)) return null;
-            return (
-              <div key={v} className={`absolute inset-0 transition-opacity duration-200 ${shown ? 'opacity-100' : 'invisible opacity-0'}`} aria-hidden={!shown}>
-                <Paused.Provider value={!shown}>
-                  <WebGLBoundary fallback={v === 'estate3d' ? <MasterPlan /> : <Plan2D mode="blueprint" />}>
-                    <Suspense fallback={<Preparing />}>{v === 'estate3d' ? <Estate3D /> : <Scene3D />}</Suspense>
+        {/* one live estate for both 3D views: the camera flies between them */}
+        {!presenting && (is3D(view) || opened) && (
+          <div className={`absolute inset-0 transition-opacity duration-200 ${is3D(view) ? 'opacity-100' : 'invisible opacity-0'}`} aria-hidden={!is3D(view)}>
+            <Paused.Provider value={!is3D(view)}>
+              <LiveEstate
+                focus={last === '3d' ? 'plot' : 'estate'}
+                testId="live-estate"
+                fallback={
+                  <WebGLBoundary fallback={last === 'estate3d' ? <MasterPlan /> : <Plan2D mode="blueprint" />}>
+                    <Suspense fallback={<Preparing />}>{last === 'estate3d' ? <Estate3D /> : <Scene3D />}</Suspense>
                   </WebGLBoundary>
-                </Paused.Provider>
-              </div>
-            );
-          })}
+                }
+              />
+            </Paused.Provider>
+          </div>
+        )}
         {!presenting && !is3D(view) && (
           <motion.div key={view} className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2 }}>
             {view === 'plan' ? <MasterPlan /> : view === 'prices' ? <PriceList /> : <Plan2D mode="blueprint" />}

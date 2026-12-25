@@ -5,11 +5,12 @@ import type { Project } from '../types';
 import { keepsViews } from '../utils/device';
 import { formatINR } from '../utils/format';
 import { whenStill } from '../utils/still';
+import { ProjectSpin } from './ProjectSpin';
 
 const ProjectModel3D = lazy(() => import('./canvas/ProjectModel3D'));
 
 const base = `${import.meta.env.BASE_URL}media/`;
-/** Goat and sea bass are cut from the IGO Agri Estate film; the crab clip is filmed from the 3D model in this app. */
+/** Goat and sea bass are cut from the IGO Agri Estate film; the crab clip is filmed in the same realistic 3D estate. */
 const CLIPS: Record<string, { sound: boolean }> = {
   goat: { sound: true },
   'seabass-tank': { sound: true },
@@ -100,7 +101,10 @@ export function ProjectMedia({ project, className = '' }: { project: Project; cl
       {mode === 'film' && hasClip ? (
         <Clip project={project} play={on} />
       ) : (
-        built && (
+        built &&
+        (FILE[project.id] ? (
+          <ProjectSpin url={`${base}${FILE[project.id]}-spin.mp4`} still={`${base}${FILE[project.id]}-spin.jpg`} name={project.name} active={on} />
+        ) : (
           <Guard fallback={still ? <img src={still} alt={project.name} className="h-full w-full object-cover" /> : null}>
             <Suspense fallback={<div className="grid h-full place-items-center text-sm text-ivory/85">Loading the 3D model…</div>}>
               <Paused.Provider value={!on}>
@@ -108,7 +112,7 @@ export function ProjectMedia({ project, className = '' }: { project: Project; cl
               </Paused.Provider>
             </Suspense>
           </Guard>
-        )
+        ))
       )}
 
       {hasClip && (

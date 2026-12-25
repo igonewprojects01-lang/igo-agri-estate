@@ -56,12 +56,9 @@ export default function App() {
   useEffect(() => {
     if (page !== 'app') return;
     return whenIdle([
-      () => import('./components/canvas/Estate3D'),
-      () => import('./components/canvas/Scene3D'),
       loadDrawer,
       loadReturns,
       loadPresentation,
-      async () => whenIdle((await import('./components/canvas/warm')).WARM),
     ]);
   }, [page]);
 
