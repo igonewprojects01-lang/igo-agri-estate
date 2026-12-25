@@ -5,7 +5,7 @@ import { usePlot } from '../../store/selectors';
 import { useEstateStore } from '../../store/useEstateStore';
 import type { Project } from '../../types';
 import { formatINR, formatMonths, formatNum } from '../../utils/format';
-import { ProjectScene } from '../farmArt';
+import { projectStill } from '../ProjectMedia';
 import { IconMinus, IconPlus } from '../icons';
 
 /** On phones the layout sits above the list, so bring it into view after adding. */
@@ -44,9 +44,14 @@ export const ProjectCard = memo(function ProjectCard({ project }: { project: Pro
   return (
     <article data-testid={`card-${project.id}`} className={`overflow-hidden rounded-2xl border bg-white/75 transition ${qty > 0 ? 'border-forest-700/60 ring-2 ring-forest-700/25' : 'border-white/80 hover:bg-white/90'}`}>
       <div className="flex items-center gap-3 p-2.5">
-        <div className="h-[76px] w-[92px] shrink-0 overflow-hidden rounded-xl">
-          <ProjectScene model={project.model} />
-        </div>
+        <button onClick={() => openDrawer(project.id)} className="relative h-[76px] w-[92px] shrink-0 overflow-hidden rounded-xl bg-forest-900" aria-label={`Watch ${project.name} in 3D`} data-testid={`watch-${project.id}`}>
+          {projectStill(project.id) && <img src={projectStill(project.id)!} alt="" className="h-full w-full object-cover" />}
+          <span className="absolute bottom-1.5 left-1.5 grid h-7 w-7 place-items-center rounded-full bg-white/95 text-forest-950 shadow">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+              <path d="M8 5v14l11-7z" />
+            </svg>
+          </span>
+        </button>
         <div className="min-w-0 flex-1">
           <h3 className="text-[16px] font-semibold leading-snug">{project.name}</h3>
           <p className="num mt-0.5 text-[13px] leading-snug text-forest-900/70">
@@ -102,7 +107,7 @@ export const ProjectCard = memo(function ProjectCard({ project }: { project: Pro
           </span>
         )}
         <button onClick={() => openDrawer(project.id)} className="min-h-[36px] shrink-0 rounded-md font-semibold text-forest-700 underline decoration-forest-700/30 underline-offset-4 hover:decoration-forest-700" data-testid={`roi-${project.id}`}>
-          ROI details
+          Film, 3D and ROI
         </button>
       </div>
     </article>

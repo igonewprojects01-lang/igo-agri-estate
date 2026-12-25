@@ -1,6 +1,7 @@
 import { useFrame } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { ModelKey } from '../../types';
 import { InstancedX, bushGeo, cactusGeo, crownGeo, goatGeo, trunkGeo, windMaterial } from './realism';
 import { Instanced, concreteTex, mat, noiseNormal, rng, soilTex, useRepeatedTexture } from './three-utils';
@@ -88,125 +89,172 @@ function Moving({ count, geometry, material, colors, place }: { count: number; g
 }
 
 const fishGeo = new THREE.SphereGeometry(0.05, 10, 6).scale(2, 0.5, 0.7);
-const fishMat = new THREE.MeshStandardMaterial({ color: '#C9D8DC', metalness: 0.5, roughness: 0.3 });
+const fishMat = new THREE.MeshStandardMaterial({ color: '#5E7480', metalness: 0.45, roughness: 0.35 });
 const bubbleGeo = new THREE.SphereGeometry(0.03, 8, 6);
 const bubbleMat = new THREE.MeshStandardMaterial({ color: '#F2FBFB', roughness: 0.2, transparent: true, opacity: 0.85 });
 
 /* ───────────── Goat farm: elevated shed + paddock ───────────── */
 export function GoatShed({ w, d, seed }: SP) {
-  const shedD = d * 0.56;
+  const shedD = d * 0.6;
   const shedZ = -d / 2 + shedD / 2;
-  const padD = d - shedD - 0.15;
+  const padD = d - shedD - 0.1;
   const padZ = d / 2 - padD / 2;
-  const floorY = 0.45;
-  const eave = 1.25;
-  const ridge = 1.75;
-  const slope = Math.atan2(ridge - eave, shedD / 2);
-  const panelLen = shedD / 2 / Math.cos(slope) + 0.12;
+  const deck = 0.42;
+  const eave = 1.3;
+  const ridge = 1.85;
+  const half = shedD / 2 + 0.16;
+  const slope = Math.atan2(ridge - eave, half);
+  const panel = half / Math.cos(slope);
+  const STEEL = '#2F3A40';
 
-  const goats = useMemo(() => {
+  const herd = useMemo(() => {
     const r = rng(seed);
     const coats = ['#F3EFE6', '#EDE6D8', '#8B5A3C', '#2B2522', '#C49A6C', '#F6F2EA', '#5C3B28'];
-    const n = Math.max(8, Math.round(w * padD * 2.1));
-    const list = Array.from({ length: n }, () => ({ x: (r() - 0.5) * (w - 1.1) + 0.2, z: padZ + (r() - 0.5) * Math.max(0.1, padD - 0.7), s: 0.85 + r() * 0.35, a: r() * 6.28, sp: 0.1 + r() * 0.12, rad: 0.12 + r() * 0.14 }));
+    const make = (n: number, z0: number, span: number, y: number, rows: boolean) =>
+      Array.from({ length: n }, (_, i) => ({ x: (r() - 0.5) * (w - 0.8), z: rows ? z0 + (i % 2 ? 1 : -1) * (0.3 + r() * (span / 2 - 0.5)) : z0 + (r() - 0.5) * Math.max(0.1, span - 0.5), y, s: 0.95 + r() * 0.35, a: r() * 6.28, sp: 0.08 + r() * 0.12, rad: 0.08 + r() * 0.1 }));
+    const list = [...make(Math.max(10, Math.round(w * 2.6)), shedZ, shedD, deck + 0.02, true), ...make(Math.max(8, Math.round(w * padD * 1.9)), padZ, padD, 0.01, false)];
     return { list, colors: list.map(() => jitter(coats[Math.floor(r() * coats.length)], r, 0.06)) };
-  }, [seed, w, padD, padZ]);
+  }, [seed, w, padD, padZ, shedZ, shedD]);
 
-  const slats = useMemo(() => {
-    const out: THREE.Matrix4[] = [];
-    const n = Math.round(w / 0.9);
-    for (let i = 0; i <= n; i++) out.push(mat(-w / 2 + 0.1 + (i * (w - 0.2)) / n, floorY / 2, shedZ, 1, 1, 1));
-    return out;
-  }, [w, shedZ]);
+  const parts = useMemo(() => {
+    const slats: THREE.Matrix4[] = [];
+    const stilts: THREE.Matrix4[] = [];
+    const feet: THREE.Matrix4[] = [];
+    const cols: THREE.Matrix4[] = [];
+    const rafters: THREE.Matrix4[] = [];
+    const nS = Math.round((w - 0.1) / 0.07);
+    for (let i = 0; i <= nS; i++) slats.push(mat(-w / 2 + 0.05 + (i * (w - 0.1)) / nS, deck, shedZ));
+    const bays = Math.max(3, Math.round(w / 1.1));
+    for (let i = 0; i <= bays; i++) {
+      const x = -w / 2 + 0.06 + (i * (w - 0.12)) / bays;
+      for (const z of [-0.47, -0.16, 0.16, 0.47]) {
+        stilts.push(mat(x, deck / 2, shedZ + z * shedD));
+        feet.push(mat(x, 0.04, shedZ + z * shedD));
+      }
+      for (const z of [-0.5, 0.5]) cols.push(mat(x, eave / 2, shedZ + z * shedD));
+      for (const q of [-1, 1]) rafters.push(mat(x, (eave + ridge) / 2 - 0.05, shedZ + (q * half) / 2, 1, 1, 1, 0, q * slope));
+      rafters.push(mat(x, eave - 0.02, shedZ, 1, 1, (shedD / panel) * 1));
+    }
+    return { slats, stilts, feet, cols, rafters };
+  }, [w, shedZ, shedD, half, slope, panel]);
+
+  const rail = (y: number, z: number, key: string, color = STEEL) => (
+    <mesh key={key} position={[0, y, z]}>
+      <boxGeometry args={[w - 0.08, 0.018, 0.018]} />
+      <meshStandardMaterial color={color} metalness={0.5} roughness={0.45} />
+    </mesh>
+  );
 
   return (
     <group>
-      <Ground w={w} d={d} color="#C9B79A" />
-      {/* plinth */}
-      <mesh position={[0, 0.05, shedZ]} castShadow receiveShadow>
-        <boxGeometry args={[w, 0.1, shedD]} />
-        <meshStandardMaterial map={concreteTex()} color="#d8d2c6" roughness={0.9} />
-      </mesh>
-      {/* stilts */}
-      <Instanced matrices={slats}>
-        <boxGeometry args={[0.12, floorY, shedD * 0.9]} />
-        <meshStandardMaterial color="#9A9184" roughness={0.9} />
+      <Ground w={w} d={d} color="#C9A77E" />
+      <Instanced matrices={parts.feet}>
+        <boxGeometry args={[0.14, 0.08, 0.14]} />
+        <meshStandardMaterial map={concreteTex()} color="#CFCAC0" roughness={0.9} />
       </Instanced>
-      {/* raised slatted floor */}
-      <mesh position={[0, floorY, shedZ]} castShadow receiveShadow>
-        <boxGeometry args={[w * 0.98, 0.06, shedD * 0.96]} />
-        <meshStandardMaterial color="#8B5E3C" roughness={0.85} />
+      <Instanced matrices={parts.stilts}>
+        <boxGeometry args={[0.045, deck, 0.045]} />
+        <meshStandardMaterial color={STEEL} metalness={0.5} roughness={0.45} />
+      </Instanced>
+      {/* raised slatted deck */}
+      <mesh position={[0, deck - 0.03, shedZ]} castShadow receiveShadow>
+        <boxGeometry args={[w - 0.06, 0.025, shedD]} />
+        <meshStandardMaterial color="#1F4A40" roughness={0.8} />
       </mesh>
-      {/* half walls with mesh look */}
-      {[-1, 1].map((s) => (
-        <mesh key={s} position={[0, floorY + 0.28, shedZ + (s * shedD * 0.96) / 2]} castShadow>
-          <boxGeometry args={[w * 0.98, 0.5, 0.04]} />
-          <meshStandardMaterial color="#E4DCCB" roughness={0.8} />
+      <Instanced matrices={parts.slats}>
+        <boxGeometry args={[0.048, 0.025, shedD]} />
+        <meshStandardMaterial color="#2F7A66" roughness={0.6} />
+      </Instanced>
+      <Instanced matrices={parts.cols}>
+        <boxGeometry args={[0.05, eave, 0.05]} />
+        <meshStandardMaterial color={STEEL} metalness={0.55} roughness={0.4} />
+      </Instanced>
+      <Instanced matrices={parts.rafters}>
+        <boxGeometry args={[0.035, 0.04, panel]} />
+        <meshStandardMaterial color="#3C4A57" metalness={0.55} roughness={0.4} />
+      </Instanced>
+      {/* mesh sides and the feeding passage down the middle */}
+      {[-0.5, 0.5].map((z) => (
+        <mesh key={z} position={[0, deck + 0.21, shedZ + z * shedD]}>
+          <planeGeometry args={[w - 0.08, 0.4]} />
+          <meshStandardMaterial color="#25323A" transparent opacity={0.24} side={THREE.DoubleSide} depthWrite={false} />
         </mesh>
       ))}
-      {[-1, 1].map((s) => (
-        <mesh key={`m${s}`} position={[0, floorY + 0.8, shedZ + (s * shedD * 0.96) / 2]}>
-          <boxGeometry args={[w * 0.98, 0.55, 0.01]} />
-          <meshStandardMaterial color="#5c6a60" transparent opacity={0.28} side={THREE.DoubleSide} />
+      {[-0.5, -0.07, 0.07, 0.5].flatMap((z) => [0.14, 0.27, 0.41].map((y) => rail(deck + y, shedZ + z * shedD, `${z}${y}`)))}
+      {[-1, 1].map((q) => (
+        <mesh key={`t${q}`} position={[0, deck + 0.07, shedZ + q * shedD * 0.1]} castShadow>
+          <boxGeometry args={[w - 0.3, 0.07, 0.1]} />
+          <meshStandardMaterial color="#C9B48A" roughness={0.9} />
         </mesh>
       ))}
-      <Posts w={w * 0.98} d={shedD * 0.96} h={eave + 0.02} every={1.2} color="#5E6B70" />
-      {/* gable roof */}
-      {[-1, 1].map((s) => (
-        <mesh key={`r${s}`} position={[0, (eave + ridge) / 2 + 0.02, shedZ + (s * shedD) / 4]} rotation-x={s * slope} castShadow receiveShadow>
-          <boxGeometry args={[w * 1.04, 0.04, panelLen]} />
-          <meshStandardMaterial color="#A5473A" metalness={0.35} roughness={0.55} />
-        </mesh>
+      {/* red profiled roof with skylight strips */}
+      {[-1, 1].map((q) => (
+        <group key={`r${q}`} position={[0, (eave + ridge) / 2, shedZ + (q * half) / 2]} rotation-x={q * slope}>
+          <mesh castShadow receiveShadow>
+            <boxGeometry args={[w + 0.24, 0.025, panel + 0.03]} />
+            <meshStandardMaterial color="#A83240" metalness={0.3} roughness={0.5} />
+          </mesh>
+          {[-0.22, 0.22].map((x) => (
+            <mesh key={x} position={[x * w, 0.016, 0]}>
+              <boxGeometry args={[w * 0.075, 0.012, panel * 0.8]} />
+              <meshPhysicalMaterial color="#F2E9DC" roughness={0.25} clearcoat={0.6} />
+            </mesh>
+          ))}
+          <Instanced matrices={Array.from({ length: Math.round((w + 0.2) / 0.16) }, (_, i) => mat(-(w + 0.16) / 2 + i * 0.16, 0.016, 0))} castShadow={false}>
+            <boxGeometry args={[0.018, 0.012, panel + 0.03]} />
+            <meshStandardMaterial color="#8E2834" metalness={0.3} roughness={0.5} />
+          </Instanced>
+        </group>
       ))}
-      <mesh position={[0, ridge + 0.04, shedZ]} castShadow>
-        <boxGeometry args={[w * 1.05, 0.06, 0.1]} />
-        <meshStandardMaterial color="#7F3329" metalness={0.4} roughness={0.5} />
+      <mesh position={[0, ridge + 0.02, shedZ]} castShadow>
+        <boxGeometry args={[w + 0.26, 0.03, 0.14]} />
+        <meshStandardMaterial color="#8E2834" metalness={0.4} roughness={0.5} />
       </mesh>
-      {/* ramp */}
-      <mesh position={[w * 0.3, floorY / 2, shedZ + shedD / 2 + 0.25]} rotation-x={-0.7} castShadow>
-        <boxGeometry args={[0.5, 0.04, 0.7]} />
+      {/* ramp down to the yard */}
+      <mesh position={[w * 0.3, deck / 2, shedZ + shedD / 2 + 0.3]} rotation-x={0.6} castShadow>
+        <boxGeometry args={[0.55, 0.03, 0.76]} />
         <meshStandardMaterial color="#7A5434" />
       </mesh>
-      {/* paddock fence */}
+      {/* yard fence and water trough */}
       <group position={[0, 0, padZ]}>
-        <Posts w={w - 0.1} d={padD} h={0.45} every={0.7} color="#6E5338" r={0.025} />
-        {[0.18, 0.38].map((y) =>
-          [-1, 1].map((s) => (
-            <mesh key={`${y}${s}`} position={[0, y, (s * padD) / 2]}>
-              <boxGeometry args={[w - 0.1, 0.025, 0.02]} />
+        <Posts w={w - 0.1} d={padD} h={0.42} every={0.7} color="#6E5338" r={0.022} />
+        {[0.16, 0.35].map((y) => (
+          <group key={y}>
+            <mesh position={[0, y, padD / 2]}>
+              <boxGeometry args={[w - 0.1, 0.022, 0.018]} />
               <meshStandardMaterial color="#6E5338" />
             </mesh>
-          )),
-        )}
-        {[0.18, 0.38].map((y) =>
-          [-1, 1].map((s) => (
-            <mesh key={`x${y}${s}`} position={[(s * (w - 0.1)) / 2, y, 0]}>
-              <boxGeometry args={[0.02, 0.025, padD]} />
-              <meshStandardMaterial color="#6E5338" />
-            </mesh>
-          )),
-        )}
+            {[-1, 1].map((q) => (
+              <mesh key={q} position={[(q * (w - 0.1)) / 2, y, 0]}>
+                <boxGeometry args={[0.018, 0.022, padD]} />
+                <meshStandardMaterial color="#6E5338" />
+              </mesh>
+            ))}
+          </group>
+        ))}
+        <mesh position={[-w * 0.3, 0.09, padD * 0.28]} castShadow>
+          <boxGeometry args={[1, 0.18, 0.26]} />
+          <meshStandardMaterial map={concreteTex()} color="#D6D1C6" />
+        </mesh>
+        <mesh position={[-w * 0.3, 0.182, padD * 0.28]}>
+          <boxGeometry args={[0.92, 0.005, 0.18]} />
+          <meshPhysicalMaterial color="#4B8FA0" roughness={0.05} clearcoat={1} />
+        </mesh>
       </group>
-      {/* goats */}
       <Moving
-        count={goats.list.length}
-        colors={goats.colors}
+        count={herd.list.length}
+        colors={herd.colors}
         geometry={goatGeo()}
         material={PLANT.goat}
         place={(i, t, o) => {
-          const g = goats.list[i];
+          const g = herd.list[i];
           const a = g.a + t * g.sp;
-          o.position.set(g.x + Math.cos(a) * g.rad, Math.abs(Math.sin(t * 3.2 + g.a)) * 0.006, g.z + Math.sin(a) * g.rad);
+          o.position.set(g.x + Math.cos(a) * g.rad, g.y + Math.abs(Math.sin(t * 3.2 + g.a)) * 0.006, g.z + Math.sin(a) * g.rad);
           // face along the walking circle, dipping the head to graze now and then
           o.rotation.set(0, -a - Math.PI / 2, -Math.max(0, Math.sin(t * 0.7 + g.a * 3)) * 0.16);
           o.scale.setScalar(g.s);
         }}
       />
-      {/* feed store */}
-      <mesh position={[-w / 2 + 0.45, 0.35, padZ]} castShadow>
-        <boxGeometry args={[0.7, 0.7, 0.6]} />
-        <meshStandardMaterial color="#D8CDB4" />
-      </mesh>
     </group>
   );
 }
@@ -355,7 +403,7 @@ export function Biofloc({ w, d }: SP) {
   // Two 23 m³ tanks per unit, as in the seabass ROI document
   const R = Math.min(w / 4, d / 2) * 0.82;
   const tanks = useMemo(() => [-w * 0.24, w * 0.24], [w]);
-  const n = 16;
+  const n = 44;
   return (
     <group>
       <Ground w={w} d={d} tex={concreteTex()} color="#E3DED4" />
@@ -363,11 +411,11 @@ export function Biofloc({ w, d }: SP) {
         <group key={x} position={[x, 0, 0]}>
           <mesh position-y={0.24} castShadow receiveShadow>
             <cylinderGeometry args={[R, R, 0.48, 40, 1, true]} />
-            <meshStandardMaterial color="#2B6F9E" roughness={0.5} side={THREE.DoubleSide} />
+            <meshStandardMaterial color="#1F63B4" roughness={0.42} side={THREE.DoubleSide} />
           </mesh>
           <mesh position-y={0.48} rotation-x={Math.PI / 2}>
-            <torusGeometry args={[R, 0.03, 8, 40]} />
-            <meshStandardMaterial color="#E8EEF0" roughness={0.4} />
+            <torusGeometry args={[R, 0.032, 10, 48]} />
+            <meshStandardMaterial color="#2B74C8" roughness={0.35} />
           </mesh>
           <mesh position-y={0.38} rotation-x={-Math.PI / 2} receiveShadow>
             <circleGeometry args={[R * 0.98, 40]} />
@@ -413,43 +461,189 @@ export function Biofloc({ w, d }: SP) {
   );
 }
 
-/* ───────────── Mud crab: glass-walled room with vertical box racks ───────────── */
-export function CrabHouse({ w, d, accent }: SP) {
-  const H = 0.95;
-  const boxes = useMemo(() => {
-    const blue: THREE.Matrix4[] = [];
-    const lit: THREE.Matrix4[] = [];
-    for (let x = 0; x < 6; x++)
-      for (let z = 0; z < 2; z++)
-        for (let y = 0; y < 4; y++) (((x + y * 2 + z) % 4 ? blue : lit) as THREE.Matrix4[]).push(mat(-w * 0.36 + (x * w * 0.62) / 5, 0.2 + y * 0.18, (z - 0.5) * d * 0.44));
-    return { blue, lit };
-  }, [w, d]);
+/* ───────────── Mud crab: 200 single-crab boxes on two double-sided racks, with a RAS filter line ───────────── */
+const crabGeo = (() => {
+  const body = new THREE.SphereGeometry(0.026, 12, 8).scale(1.35, 0.5, 0.95).toNonIndexed();
+  const bits = [body];
+  for (const q of [-1, 1]) {
+    bits.push(new THREE.SphereGeometry(0.012, 8, 6).scale(1.2, 0.7, 1.5).translate(q * 0.03, 0, 0.026).toNonIndexed());
+    for (let i = 0; i < 3; i++) bits.push(new THREE.CylinderGeometry(0.0025, 0.0015, 0.032, 5).rotateZ(q * 1.15).translate(q * 0.044, -0.004, -0.014 + i * 0.012).toNonIndexed());
+  }
+  return mergeGeometries(bits)!;
+})();
+const crabMat = new THREE.MeshStandardMaterial({ color: '#93602F', roughness: 0.5 });
+
+export function CrabHouse({ w, d }: SP) {
+  const H = 1.02;
+  const cols = 10;
+  const rows = 5;
+  const rackL = w * 0.7;
+  const x0 = -w * 0.455;
+  const bw = rackL / cols;
+  const bh = 0.142;
+  const bd = 0.125;
+  const y0 = 0.17;
+
+  const p = useMemo(() => {
+    const box: THREE.Matrix4[] = [];
+    const face: THREE.Matrix4[] = [];
+    const lip: THREE.Matrix4[] = [];
+    const crabs: { x: number; y: number; z: number; q: number }[] = [];
+    const posts: THREE.Matrix4[] = [];
+    const shelf: THREE.Matrix4[] = [];
+    const drops: THREE.Matrix4[] = [];
+    for (const rz of [-d * 0.235, d * 0.235]) {
+      for (let r = 0; r < rows; r++) {
+        shelf.push(mat(x0 + rackL / 2, y0 + r * bh - 0.004, rz));
+        for (let c = 0; c < cols; c++)
+          for (const q of [-1, 1]) {
+            const x = x0 + (c + 0.5) * bw;
+            const y = y0 + r * bh + 0.055;
+            const z = rz + q * (bd / 2 + 0.006);
+            box.push(mat(x, y, z));
+            face.push(mat(x, y - 0.012, z + q * (bd / 2 - 0.004)));
+            lip.push(mat(x, y + 0.046, z + q * (bd / 2 - 0.002)));
+            crabs.push({ x, y: y - 0.028, z: z + q * (bd / 2 + 0.004), q });
+          }
+      }
+      for (let c = 0; c <= cols; c += 2) {
+        for (const q of [-1, 1]) posts.push(mat(x0 + c * bw, 0.08 + (y0 + rows * bh) / 2, rz + q * (bd + 0.01)));
+        drops.push(mat(x0 + c * bw, 0.1 + (y0 + rows * bh) / 2, rz));
+      }
+    }
+    const frame: THREE.Matrix4[] = [];
+    const n = 5;
+    for (let i = 0; i <= n; i++) for (const q of [-1, 1]) frame.push(mat(-w * 0.48 + (i * w * 0.96) / n, H / 2 + 0.08, (q * d * 0.95) / 2));
+    return { box, face, lip, crabs, posts, shelf, drops, frame };
+  }, [w, d, rackL, x0, bw]);
+
+  const pipe = { color: '#F3F4F0', roughness: 0.35 };
+  const fx = w * 0.37;
   return (
     <group>
       <mesh position-y={0.04} receiveShadow castShadow>
         <boxGeometry args={[w, 0.08, d]} />
-        <meshStandardMaterial map={concreteTex()} color="#E3DED4" />
+        <meshStandardMaterial map={concreteTex()} color="#E3DED4" roughness={0.75} />
       </mesh>
-      <Instanced matrices={boxes.blue}>
-        <boxGeometry args={[w * 0.105, 0.14, d * 0.26]} />
-        <meshStandardMaterial color="#3E93A3" roughness={0.35} />
+      {/* racks */}
+      <Instanced matrices={p.shelf}>
+        <boxGeometry args={[rackL, 0.008, bd * 2 + 0.03]} />
+        <meshStandardMaterial color="#AEB6BA" metalness={0.7} roughness={0.35} />
       </Instanced>
-      <Instanced matrices={boxes.lit}>
-        <boxGeometry args={[w * 0.105, 0.14, d * 0.26]} />
-        <meshStandardMaterial color={accent} roughness={0.5} />
+      <Instanced matrices={p.posts}>
+        <boxGeometry args={[0.014, y0 + rows * bh, 0.014]} />
+        <meshStandardMaterial color="#8E979C" metalness={0.7} roughness={0.35} />
       </Instanced>
-      <mesh position={[w * 0.4, 0.33, 0]} castShadow>
-        <cylinderGeometry args={[0.13, 0.13, 0.5, 20]} />
-        <meshStandardMaterial color="#2B6F9E" roughness={0.4} />
+      <Instanced matrices={p.box}>
+        <boxGeometry args={[bw - 0.012, 0.096, bd - 0.014]} />
+        <meshStandardMaterial color="#23292C" roughness={0.55} />
+      </Instanced>
+      <Instanced matrices={p.face} castShadow={false}>
+        <boxGeometry args={[bw - 0.026, 0.062, 0.006]} />
+        <meshPhysicalMaterial color="#7CC4CE" roughness={0.08} clearcoat={1} envMapIntensity={1.4} />
+      </Instanced>
+      <Instanced matrices={p.lip} castShadow={false}>
+        <boxGeometry args={[bw - 0.01, 0.012, 0.012]} />
+        <meshStandardMaterial color="#E9ECEA" roughness={0.4} />
+      </Instanced>
+      <Moving
+        count={p.crabs.length}
+        geometry={crabGeo}
+        material={crabMat}
+        place={(i, t, o) => {
+          const c = p.crabs[i];
+          const k = Math.sin(t * (0.5 + (i % 5) * 0.09) + i * 1.7);
+          o.position.set(c.x + k * bw * 0.16, c.y, c.z);
+          o.rotation.set(c.q * 0.5, (c.q > 0 ? 0 : Math.PI) + k * 0.2, 0);
+          o.scale.setScalar(0.88);
+        }}
+      />
+      {/* water supply and return pipes */}
+      <Instanced matrices={p.drops}>
+        <cylinderGeometry args={[0.011, 0.011, y0 + rows * bh, 10]} />
+        <meshStandardMaterial {...pipe} />
+      </Instanced>
+      {[-d * 0.235, d * 0.235].map((z) => (
+        <group key={z}>
+          <mesh position={[x0 + (rackL + 0.2) / 2, y0 + rows * bh + 0.1, z]} rotation-z={Math.PI / 2} castShadow>
+            <cylinderGeometry args={[0.018, 0.018, rackL + 0.2, 12]} />
+            <meshStandardMaterial {...pipe} />
+          </mesh>
+          <mesh position={[x0 + (rackL + 0.2) / 2, 0.115, z]} rotation-z={Math.PI / 2}>
+            <cylinderGeometry args={[0.022, 0.022, rackL + 0.2, 12]} />
+            <meshStandardMaterial color="#7F8A8F" roughness={0.4} />
+          </mesh>
+          <mesh position={[x0 + rackL + 0.2, 0.48, z]}>
+            <cylinderGeometry args={[0.018, 0.018, 0.82, 12]} />
+            <meshStandardMaterial {...pipe} />
+          </mesh>
+        </group>
+      ))}
+      {/* filter line: biofilter, protein skimmer, sump and pump */}
+      <mesh position={[fx, 0.31, -d * 0.27]} castShadow>
+        <cylinderGeometry args={[0.14, 0.14, 0.46, 32]} />
+        <meshStandardMaterial color="#1F63B4" roughness={0.38} />
       </mesh>
+      <mesh position={[fx, 0.545, -d * 0.27]}>
+        <cylinderGeometry args={[0.128, 0.128, 0.008, 32]} />
+        <meshPhysicalMaterial color="#4FA6B4" roughness={0.05} clearcoat={1} />
+      </mesh>
+      <mesh position={[fx, 0.38, d * 0.04]} castShadow>
+        <cylinderGeometry args={[0.055, 0.055, 0.6, 24]} />
+        <meshPhysicalMaterial color="#DCEFF0" transparent opacity={0.6} roughness={0.08} clearcoat={1} />
+      </mesh>
+      <mesh position={[fx, 0.7, d * 0.04]}>
+        <coneGeometry args={[0.06, 0.08, 24]} />
+        <meshStandardMaterial color="#F3F4F0" roughness={0.4} />
+      </mesh>
+      <mesh position={[fx, 0.18, d * 0.3]} castShadow>
+        <boxGeometry args={[0.3, 0.2, 0.24]} />
+        <meshStandardMaterial color="#2B74C8" roughness={0.4} />
+      </mesh>
+      <mesh position={[fx, 0.283, d * 0.3]}>
+        <boxGeometry args={[0.27, 0.006, 0.21]} />
+        <meshPhysicalMaterial color="#4FA6B4" roughness={0.05} clearcoat={1} />
+      </mesh>
+      {/* steel frame, glass walls and clear polycarbonate roof */}
+      <Instanced matrices={p.frame}>
+        <boxGeometry args={[0.026, H, 0.026]} />
+        <meshStandardMaterial color="#3C4A50" metalness={0.6} roughness={0.35} />
+      </Instanced>
+      {[-1, 1].flatMap((q) =>
+        [0.1, H + 0.07].map((y) => (
+          <group key={`${q}${y}`}>
+            <mesh position={[0, y, (q * d * 0.95) / 2]}>
+              <boxGeometry args={[w * 0.97, 0.026, 0.026]} />
+              <meshStandardMaterial color="#3C4A50" metalness={0.6} roughness={0.35} />
+            </mesh>
+            <mesh position={[(q * w * 0.96) / 2, y, 0]}>
+              <boxGeometry args={[0.026, 0.026, d * 0.95]} />
+              <meshStandardMaterial color="#3C4A50" metalness={0.6} roughness={0.35} />
+            </mesh>
+          </group>
+        )),
+      )}
       <mesh position-y={H / 2 + 0.08}>
-        <boxGeometry args={[w * 0.98, H, d * 0.96]} />
-        <meshPhysicalMaterial color="#DDF3F1" transparent opacity={0.2} roughness={0.05} clearcoat={1} envMapIntensity={1.8} side={THREE.DoubleSide} depthWrite={false} />
+        <boxGeometry args={[w * 0.96, H, d * 0.94]} />
+        <meshPhysicalMaterial color="#E4F5F3" transparent opacity={0.1} roughness={0.03} clearcoat={1} envMapIntensity={1.6} side={THREE.DoubleSide} depthWrite={false} />
       </mesh>
-      <Posts w={w * 0.98} d={d * 0.96} h={H + 0.08} every={0.65} color="#F1F3F1" r={0.018} />
-      <mesh position-y={H + 0.1} castShadow>
-        <boxGeometry args={[w * 1.04, 0.04, d * 1.06]} />
-        <meshStandardMaterial color="#4F6B47" metalness={0.3} roughness={0.5} />
+      {[-1, 1].map((q) => (
+        <group key={`roof${q}`} position={[0, H + 0.2, q * d * 0.262]} rotation-x={q * 0.35}>
+          <mesh>
+            <boxGeometry args={[w * 1.05, 0.012, d * 0.57]} />
+            <meshPhysicalMaterial color="#CDE9E6" transparent opacity={0.3} roughness={0.12} clearcoat={0.8} side={THREE.DoubleSide} depthWrite={false} />
+          </mesh>
+          {[-0.5, -0.3, -0.1, 0.1, 0.3, 0.5].map((x) => (
+            <mesh key={x} position={[x * w * 1.03, 0, 0]}>
+              <boxGeometry args={[0.022, 0.03, d * 0.57]} />
+              <meshStandardMaterial color="#4F6B47" metalness={0.4} roughness={0.45} />
+            </mesh>
+          ))}
+        </group>
+      ))}
+      <mesh position={[0, H + 0.302, 0]}>
+        <boxGeometry args={[w * 1.06, 0.03, 0.05]} />
+        <meshStandardMaterial color="#4F6B47" metalness={0.4} roughness={0.45} />
       </mesh>
     </group>
   );

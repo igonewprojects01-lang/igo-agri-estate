@@ -7,7 +7,8 @@ import { useEstateStore } from '../../store/useEstateStore';
 import type { Plot, ViewMode } from '../../types';
 import { formatINR, formatMonths, formatNum } from '../../utils/format';
 import { ESTATE_EXT } from '../canvas/estateGeometry';
-import { FarmBackdrop, ProjectScene } from '../farmArt';
+import { FarmBackdrop } from '../farmArt';
+import { ProjectMedia } from '../ProjectMedia';
 
 const Estate3D = lazy(() => import('../canvas/Estate3D'));
 
@@ -284,26 +285,27 @@ export function Landing() {
             <h2 className="font-display text-[clamp(30px,3.6vw,44px)] font-bold leading-[1.08]">Livestock and aquaculture, costed by IGO.</h2>
             <p className="mt-3 text-[16px] leading-relaxed text-forest-900/80">Each unit has a fixed size, so you can see exactly how it sits on your plot. Costs and profits come from IGO&rsquo;s ROI documents.</p>
           </div>
-          <div className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+          <div className="mt-6 space-y-6">
             {[...projects].sort((a, b) => b.category.localeCompare(a.category)).map((p) => {
               const m = projectMetrics(p, 'base', 'self');
               return (
-                <article key={p.id} className="glass-panel flex flex-col overflow-hidden" data-testid={`landing-project-${p.id}`}>
-                  <div className="h-[215px]">
-                    <ProjectScene model={p.model} />
-                  </div>
-                  <div className="flex flex-1 flex-col p-5">
-                    <h3 className="font-display text-[22px] font-bold">{p.name}</h3>
-                    <p className="mt-1.5 flex-1 text-[15px] leading-relaxed text-forest-900/80">{p.description}</p>
-                    <dl className="num mt-4 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-forest-900/15 pt-4">
+                <article key={p.id} className="glass-panel grid overflow-hidden lg:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)]" data-testid={`landing-project-${p.id}`}>
+                  <ProjectMedia project={p} className="aspect-[4/3] sm:aspect-video" />
+                  <div className="flex flex-col justify-center p-5 sm:p-7">
+                    <h3 className="font-display text-[26px] font-bold leading-tight">{p.name}</h3>
+                    <p className="mt-2 text-[15px] leading-relaxed text-forest-900/80">{p.description}</p>
+                    <div className="num mt-5 border-t border-forest-900/15 pt-4">
+                      <div className="text-sm text-forest-900/75">Profit a year</div>
+                      <div className="font-display text-[34px] font-bold leading-tight text-forest-700">{formatINR(m.avgInvestor)}</div>
+                    </div>
+                    <dl className="num mt-3 space-y-2">
                       {[
                         [p.exGst ? 'Cost, plus GST' : 'Cost', formatINR(p.cost)],
-                        ['Profit a year', formatINR(m.avgInvestor)],
-                        ['Space needed', `${formatNum(p.widthFt * p.depthFt)} sq.ft.`],
                         ['Payback on project', formatMonths(m.paybackMonths)],
+                        ['Space needed', `${formatNum(p.widthFt * p.depthFt)} sq.ft.`],
                       ].map(([k, v]) => (
-                        <div key={k}>
-                          <dt className="text-[13px] text-forest-900/70">{k}</dt>
+                        <div key={k} className="flex items-baseline justify-between gap-4">
+                          <dt className="text-[15px] text-forest-900/75">{k}</dt>
                           <dd className="text-[17px] font-semibold">{v}</dd>
                         </div>
                       ))}
@@ -313,6 +315,7 @@ export function Landing() {
               );
             })}
           </div>
+          <p className="mt-4 max-w-[78ch] rounded-xl bg-white/75 px-4 py-3 text-[13px] leading-relaxed text-forest-950">The films and models are 3D visualisations. Figures are IGO project estimates; actual results depend on market price and management.</p>
           <button onClick={() => open()} className="btn-gold mt-7 min-h-[48px] px-6 text-base">
             Place them on a plot <Arrow />
           </button>

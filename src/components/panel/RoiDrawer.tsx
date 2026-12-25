@@ -6,6 +6,7 @@ import { projectMetrics, projectPnl } from '../../engine/finance';
 import { useProjectMap } from '../../store/selectors';
 import { useEstateStore } from '../../store/useEstateStore';
 import { formatINR, formatINRShort, formatMonths, formatNum, formatPct } from '../../utils/format';
+import { ProjectMedia } from '../ProjectMedia';
 import { IconExternal, IconFolder, IconSheet, IconX } from '../icons';
 
 export function RoiDrawer() {
@@ -74,6 +75,7 @@ export function RoiDrawer() {
               </div>
             </div>
 
+            <ProjectMedia key={p.id} project={p} className="aspect-video" />
             <div className="space-y-5 p-6">
               <p className="text-sm leading-relaxed text-forest-900/75">{p.description}</p>
               <div className={`rounded-xl px-3 py-2 text-xs leading-relaxed ${p.fromSheet ? 'bg-forest-900/[0.05] text-forest-900/70' : 'bg-gold-500/10 text-forest-900/80 ring-1 ring-gold-500/30'}`}>{p.sourceNote}</div>
@@ -115,7 +117,7 @@ export function RoiDrawer() {
                     </tbody>
                   </table>
                 </div>
-                <p className="mt-1.5 text-[10px] text-forest-900/45">Revenue and operating cost are derived from net profit using a {p.opexRatioPct}% operating-cost ratio.</p>
+                <p className="mt-1.5 text-[10px] text-forest-900/45">Revenue and operating cost are derived from net profit using a {Math.round(p.opexRatioPct)}% operating-cost ratio.</p>
               </div>
 
               <div className="grid grid-cols-[150px_1fr] items-center gap-4 rounded-2xl border border-forest-900/10 bg-white p-4">
