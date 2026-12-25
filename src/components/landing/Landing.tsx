@@ -289,8 +289,8 @@ export function Landing() {
             {[...projects].sort((a, b) => b.category.localeCompare(a.category)).map((p) => {
               const m = projectMetrics(p, 'base', 'self');
               return (
-                <article key={p.id} className="glass-panel grid overflow-hidden lg:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)]" data-testid={`landing-project-${p.id}`}>
-                  <ProjectMedia project={p} className="aspect-[4/3] sm:aspect-video" />
+                <article key={p.id} className="glass-panel grid overflow-hidden xl:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)]" data-testid={`landing-project-${p.id}`}>
+                  <ProjectMedia project={p} className="aspect-video max-sm:has-[canvas]:aspect-[4/3]" />
                   <div className="flex flex-col justify-center p-5 sm:p-7">
                     <h3 className="font-display text-[26px] font-bold leading-tight">{p.name}</h3>
                     <p className="mt-2 text-[15px] leading-relaxed text-forest-900/80">{p.description}</p>
